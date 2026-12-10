@@ -131,3 +131,14 @@ def test_model_record_flags_suspicious_identical_scores(env):
         s.commit()
     r = TestClient(env, base_url="http://testserver").get("/api/model-record").json()
     assert r["available"] and len(r["warnings"]) == 1 and "a, b" in r["warnings"][0]
+
+
+def test_four_decimal_ties_between_distinct_models_are_not_flagged(env):
+    from quant90.storage.db import BacktestRun
+    base = {"log_loss": 0.98464, "brier": 0.58620, "rps": 0.2, "n": 10}
+    with deps.factory()() as s:
+        s.add(BacktestRun(created_at=datetime.now(timezone.utc), config={"comps": ["E0"], "test_from": "2014/15"},
+                          summary={"n_common": 10, "accuracy": {"all": {"a": base, "b": {**base, "log_loss": 0.98460, "brier": 0.58625}}},
+                                   "vs_market": {"all": {}}, "paper_bets": {}}))
+        s.commit()
+    assert TestClient(env, base_url="http://testserver").get("/api/model-record").json()["warnings"] == []

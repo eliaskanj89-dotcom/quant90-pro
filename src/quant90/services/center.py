@@ -401,8 +401,10 @@ def model_record(session: Session) -> dict:
     vm = (s.get("vs_market") or {}).get("all", {})
     pb = s.get("paper_bets", {})
     rows = []
+    exact: dict[str, tuple] = {}
     for m, a in acc.items():
         g = vm.get(m)
+        exact[m] = (round(a["log_loss"], 9), round(a["brier"], 9))  # full precision: four-decimal ties are not faults
         rows.append({"model": m, "log_loss": round(a["log_loss"], 4), "brier": round(a["brier"], 4), "n": a["n"],
                      "gap_vs_closing_market": round(g["log_loss_diff"], 4) if g else None,
                      "ci95": [round(g["ci_low"], 4), round(g["ci_high"], 4)] if g else None,
@@ -413,11 +415,11 @@ def model_record(session: Session) -> dict:
     dup: dict[tuple, list[str]] = {}
     for r in rows:
         if r["model"] not in ("market_close", "market_pre"):
-            dup.setdefault((r["log_loss"], r["brier"]), []).append(r["model"])
+            dup.setdefault(exact[r["model"]], []).append(r["model"])
     for names in dup.values():
         if len(names) > 1:
-            warnings.append(f"{', '.join(names)} report identical log-loss and Brier scores. Different models should not match to four decimals, "
-                            "so treat these rows as unverified until the backtest is re-checked.")
+            warnings.append(f"{', '.join(names)} report exactly identical log-loss and Brier scores at full precision, "
+                            "which different models should not do, so treat these rows as unverified until the backtest is re-checked.")
     return {"available": True, "warnings": warnings, "run_id": run.id, "created_at": run.created_at.isoformat(), "scope": run.config.get("comps"),
             "test_from": run.config.get("test_from"), "matches": s.get("n_common"), "models": rows, "paper_bets": bets,
             "headline": "Lower log-loss is better. Models are compared with the closing market on the same matches.",
