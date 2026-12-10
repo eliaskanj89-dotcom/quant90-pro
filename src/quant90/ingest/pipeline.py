@@ -17,11 +17,11 @@ from sqlalchemy.orm import Session
 from quant90.adapters.football_data_uk import DIVISIONS, FootballDataUK, season_label
 from quant90.adapters.future_providers import ALL_FUTURE
 from quant90.adapters.openfootball_ucl import OpenFootballUCL
-from quant90.adapters.statsbomb import StatsBombOpenData
+from quant90.adapters.statsbomb import StatsBombOpenData, shot_summary
 from quant90.core.provenance import utcnow
 from quant90.identity.resolve import Resolver
-from quant90.storage.db import (Bookmaker, Competition, Fixture, IngestRun, Lineup, Player, PriceObservation,
-                                ProviderIdMap, Season, Source, SplitsCoverage, TeamMatchStats)
+from quant90.storage.db import (Bookmaker, Competition, Fixture, IngestRun, Lineup, Player, PlayerMatchStats, PriceObservation,
+                                ProviderIdMap, ReconciliationLog, Season, Source, SplitsCoverage, TeamMatchStats)
 
 COMPETITIONS = {**{k: (v[0], v[1], "league") for k, v in DIVISIONS.items()}, "UCL": ("UEFA Champions League", "Europe", "cup")}
 COVERED_COUNTRIES = {"ENG", "ESP", "GER", "ITA", "FRA"}
@@ -171,7 +171,7 @@ class Ingestor:
     def statsbomb(self) -> IngestRun:
         run = self._run("statsbomb_open")
         sb = StatsBombOpenData(self.root / "raw" / "statsbomb" / "open-data")
-        rows_in = matched = created = lineup_rows = 0
+        rows_in = matched = created = lineup_rows = event_matches = 0
         players: dict[int, str] = {m.provider_key: m.internal_id for m in self.s.execute(
             select(ProviderIdMap).where(ProviderIdMap.entity_type == "player", ProviderIdMap.provider == "statsbomb")).scalars()}
         for m, code in sb.matches():
@@ -197,37 +197,76 @@ class Ingestor:
                 created += 1
             else:
                 matched += 1
-            lu = sb.lineups(m["match_id"])
-            if not lu:
-                continue
-            exists = self.s.execute(select(Lineup.id).where(Lineup.fixture_id == fid, Lineup.source_id == "statsbomb_open").limit(1)).first()
-            if exists:
-                continue
-            batch = []
-            for team in lu:
-                tid = h if team["team_name"] == m["home_team"]["home_team_name"] else a
-                for p in team["lineup"]:
-                    pid = players.get(str(p["player_id"]))
-                    if pid is None:
-                        pl = Player(name=p.get("player_nickname") or p["player_name"], country=(p.get("country") or {}).get("name"))
-                        self.s.add(pl)
-                        self.s.flush()
-                        self.s.add(ProviderIdMap(entity_type="player", internal_id=pl.id, provider="statsbomb",
-                                                 provider_key=str(p["player_id"]), method="provider_id", confidence=1.0))
-                        pid = players[str(p["player_id"])] = pl.id
-                    positions = p.get("positions") or []
-                    starter = any(x.get("start_reason") == "Starting XI" for x in positions)
-                    if not positions:
-                        continue  # unused substitute
-                    batch.append(dict(fixture_id=fid, team_id=tid, player_id=pid, position=positions[0].get("position"),
-                                      starter=starter, lineup_status="confirmed", source_id="statsbomb_open"))
-            if batch:
-                self.s.execute(insert(Lineup), batch)
-                lineup_rows += len(batch)
+                fx = self.s.get(Fixture, fid)
+                if (fx.fthg, fx.ftag) != (m["home_score"], m["away_score"]) and fx.result_note is None:
+                    self.s.add(ReconciliationLog(checked_at=utcnow(), kind="cross_source_mismatch", entity="fixture",
+                                                 entity_id=fid, resolved=False,
+                                                 detail={"stored": [fx.fthg, fx.ftag], "stored_source": fx.result_source_id,
+                                                         "statsbomb": [m["home_score"], m["away_score"]],
+                                                         "statsbomb_match_id": m["match_id"]}))
+            lineup_rows += self._statsbomb_lineups(sb, m, fid, h, a, players)
+            event_matches += self._statsbomb_events(sb, m, fid, h, a, players)
         run.status, run.rows_in, run.rows_written, run.finished_at = "ok", rows_in, created, utcnow()
         run.detail = {"matched_existing_fixtures": matched, "created_fixtures": created, "lineup_rows": lineup_rows,
+                      "matches_with_events": event_matches,
                       "commit": sb.commit(), "identity_unresolved": [r for r in self.resolver.report if r["provider"] == "statsbomb"]}
         return run
+
+    def _statsbomb_lineups(self, sb, m: dict, fid: str, h: str, a: str, players: dict) -> int:
+        lu = sb.lineups(m["match_id"])
+        if not lu:
+            return 0
+        exists = self.s.execute(select(Lineup.id).where(Lineup.fixture_id == fid, Lineup.source_id == "statsbomb_open").limit(1)).first()
+        if exists:
+            return 0
+        batch = []
+        for team in lu:
+            tid = h if team["team_name"] == m["home_team"]["home_team_name"] else a
+            for p in team["lineup"]:
+                pid = self._player(players, p["player_id"], p.get("player_nickname") or p["player_name"],
+                                   (p.get("country") or {}).get("name"))
+                positions = p.get("positions") or []
+                if not positions:
+                    continue  # unused substitute
+                starter = any(x.get("start_reason") == "Starting XI" for x in positions)
+                batch.append(dict(fixture_id=fid, team_id=tid, player_id=pid, position=positions[0].get("position"),
+                                  starter=starter, lineup_status="confirmed", source_id="statsbomb_open"))
+        if batch:
+            self.s.execute(insert(Lineup), batch)
+        return len(batch)
+
+    def _player(self, players: dict, sb_id, name, country=None) -> str:
+        key = str(sb_id)
+        if key not in players:
+            pl = Player(name=name, country=country)
+            self.s.add(pl)
+            self.s.flush()
+            self.s.add(ProviderIdMap(entity_type="player", internal_id=pl.id, provider="statsbomb", provider_key=key,
+                                     method="provider_id", confidence=1.0))
+            players[key] = pl.id
+        return players[key]
+
+    def _statsbomb_events(self, sb, m: dict, fid: str, h: str, a: str, players: dict) -> int:
+        """Shot summaries from event files. Idempotent per fixture."""
+        done = self.s.execute(select(TeamMatchStats.id).where(TeamMatchStats.fixture_id == fid,
+                                                              TeamMatchStats.source_id == "statsbomb_open").limit(1)).first()
+        if done:
+            return 0
+        ev = sb.events(m["match_id"])
+        if ev is None:
+            return 0
+        teams, pls = shot_summary(ev)
+        home_name, away_name = m["home_team"]["home_team_name"], m["away_team"]["away_team_name"]
+        for side, name, tid in (("home", home_name, h), ("away", away_name, a)):
+            t = teams.get(name, {"shots": 0, "shots_on_target": 0, "xg": 0.0})
+            self.s.add(TeamMatchStats(fixture_id=fid, team_id=tid, side=side, shots=t["shots"],
+                                      shots_on_target=t["shots_on_target"], xg=round(t["xg"], 4), source_id="statsbomb_open"))
+        for pid, d in pls.items():
+            self.s.add(PlayerMatchStats(fixture_id=fid, player_id=self._player(players, pid, d["name"]),
+                                        team_id=h if d["team"] == home_name else a, shots=d["shots"], goals=d["goals"],
+                                        xg=round(d["xg"], 4), source_id="statsbomb_open"))
+        self.s.flush()
+        return 1
 
     # ------------------------------------------------------------ betting splits: explicit missing coverage
     def splits_missing(self) -> int:

@@ -78,7 +78,7 @@ def test_walk_forward_blocks_never_overlap_and_evaluate_runs():
     for c in ("pin_close", "pin_pre"):  # fair synthetic odds from base rates, for the benchmark columns only
         df[f"{c}_H"], df[f"{c}_D"], df[f"{c}_A"] = 2.2, 3.4, 3.6
     cfg = Config(comps=("X",), first_season="2015/16", test_from="2017/18", bootstrap=100,
-                 models=("base_rates", "elo_logit", "dixon_coles"))
+                 models=("base_rates", "elo_logit", "dixon_coles"), stacking=False)
     out, preds, blocks = run_predictions(df, cfg)
     for b in blocks:
         assert pd.Timestamp(b["train_max_date"]) < b["as_of"]
@@ -91,3 +91,22 @@ def test_bh():
     q = bh([0.01, 0.04, 0.03, 0.5])
     assert q[0] == pytest.approx(0.04) and q[3] == pytest.approx(0.5)
     assert bh([]) == []
+
+
+def test_stacking_uses_only_earlier_months():
+    from quant90.models.stacking import stack
+    rng = np.random.default_rng(3)
+    n = 3000
+    months = np.repeat(np.array([f"2020-{m:02d}" for m in range(1, 13)]), n // 12)
+    p = rng.dirichlet([4, 3, 3], n)
+    y = np.array([rng.choice(3, p=row) for row in p])
+    preds = {"dixon_coles": p, "elo_logit": p, "market_pre": p}
+    out = stack(preds, y, months)
+    first = months == "2020-01"
+    assert np.isnan(out["dc_calibrated"][first]).all()  # no earlier months -> abstain
+    later = months == "2020-12"
+    assert np.allclose(out["dc_calibrated"][later].sum(axis=1), 1.0)
+    # changing December outcomes must not change December predictions
+    y2 = y.copy()
+    y2[later] = (y2[later] + 1) % 3
+    assert np.allclose(stack(preds, y2, months)["dc_calibrated"][later], out["dc_calibrated"][later])

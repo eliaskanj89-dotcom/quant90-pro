@@ -251,6 +251,90 @@ class IngestRun(Base):
     detail: Mapped[dict] = mapped_column(JSON, default=dict)
 
 
+# ------------------------------------------------------------------ multi-sport layer
+class SportEvent(Base):
+    """One game, race or bout in any sport. Football keeps its richer tables above; this layer
+    holds every other sport (and football sources outside the club-league model, e.g. internationals)."""
+    __tablename__ = "sport_event"
+    __table_args__ = (UniqueConstraint("source_id", "source_key"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    sport: Mapped[str] = mapped_column(String(30), index=True)  # american_football | baseball | basketball | motorsport | football
+    competition: Mapped[str] = mapped_column(String(80), index=True)  # NFL, MLB, NBA, F1, FIFA World Cup, ...
+    season: Mapped[str] = mapped_column(String(12), index=True)
+    stage: Mapped[str | None] = mapped_column(String(60))  # REG, POST, round name, ...
+    event_date: Mapped[date] = mapped_column(Date, index=True)
+    start_local: Mapped[str | None] = mapped_column(String(25))  # as published; zone in start_tz
+    start_tz: Mapped[str | None] = mapped_column(String(40))
+    name: Mapped[str | None] = mapped_column(String(160))  # e.g. 'Monaco Grand Prix'
+    home: Mapped[str | None] = mapped_column(String(120), index=True)
+    away: Mapped[str | None] = mapped_column(String(120), index=True)
+    home_score: Mapped[float | None] = mapped_column(Float)
+    away_score: Mapped[float | None] = mapped_column(Float)
+    status: Mapped[str] = mapped_column(String(20))  # scheduled | completed | postponed | cancelled
+    neutral: Mapped[bool] = mapped_column(Boolean, default=False)
+    detail: Mapped[dict | None] = mapped_column(JSON)
+    source_id: Mapped[str] = mapped_column(ForeignKey("source.id"))
+    source_key: Mapped[str] = mapped_column(String(120))
+    retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class SportEventResult(Base):
+    """Per-competitor result for multi-competitor events (e.g. F1 race classification)."""
+    __tablename__ = "sport_event_result"
+    __table_args__ = (UniqueConstraint("event_id", "competitor", "source_id"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    event_id: Mapped[str] = mapped_column(ForeignKey("sport_event.id"), index=True)
+    competitor: Mapped[str] = mapped_column(String(120))
+    team: Mapped[str | None] = mapped_column(String(120))
+    position: Mapped[int | None] = mapped_column(Integer)
+    position_text: Mapped[str | None] = mapped_column(String(10))
+    grid: Mapped[int | None] = mapped_column(Integer)
+    points: Mapped[float | None] = mapped_column(Float)
+    status_text: Mapped[str | None] = mapped_column(String(60))
+    source_id: Mapped[str] = mapped_column(ForeignKey("source.id"))
+
+
+class SportEventLine(Base):
+    """Betting lines for multi-sport events, only as published by a licensed/free source."""
+    __tablename__ = "sport_event_line"
+    __table_args__ = (UniqueConstraint("event_id", "market", "selection", "phase", "source_id"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    event_id: Mapped[str] = mapped_column(ForeignKey("sport_event.id"), index=True)
+    market: Mapped[str] = mapped_column(String(20))  # moneyline | spread | total
+    selection: Mapped[str] = mapped_column(String(10))  # home | away | over | under
+    line: Mapped[float | None] = mapped_column(Float)
+    odds_american: Mapped[float | None] = mapped_column(Float)
+    odds_decimal: Mapped[float | None] = mapped_column(Float)
+    phase: Mapped[str] = mapped_column(String(20))
+    capture_note: Mapped[str | None] = mapped_column(Text)
+    source_id: Mapped[str] = mapped_column(ForeignKey("source.id"))
+
+
+class SportEventForecast(Base):
+    """Published third-party forecasts (e.g. FiveThirtyEight Elo), kept separate from our ledger."""
+    __tablename__ = "sport_event_forecast"
+    __table_args__ = (UniqueConstraint("event_id", "model", "source_id"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    event_id: Mapped[str] = mapped_column(ForeignKey("sport_event.id"), index=True)
+    model: Mapped[str] = mapped_column(String(60))
+    prob_home: Mapped[float] = mapped_column(Float)
+    detail: Mapped[dict | None] = mapped_column(JSON)
+    source_id: Mapped[str] = mapped_column(ForeignKey("source.id"))
+
+
+class ReconciliationLog(Base):
+    """Every change to a stored result or status, and every cross-source disagreement."""
+    __tablename__ = "reconciliation_log"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    kind: Mapped[str] = mapped_column(String(30))  # result_changed | status_changed | cross_source_mismatch
+    entity: Mapped[str] = mapped_column(String(30))  # fixture | sport_event
+    entity_id: Mapped[str] = mapped_column(String(32), index=True)
+    detail: Mapped[dict] = mapped_column(JSON)
+    resolved: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
 LEDGER_TRIGGERS_SQLITE = [
     "CREATE TRIGGER IF NOT EXISTS prediction_no_update BEFORE UPDATE ON prediction "
     "BEGIN SELECT RAISE(ABORT, 'prediction ledger is append-only'); END;",

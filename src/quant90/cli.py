@@ -126,6 +126,31 @@ def cmd_mcp(_a) -> int:
     return 0
 
 
+def cmd_sync(a) -> int:
+    """Refresh every free source; each source is isolated so one failure never blocks the rest."""
+    import time as _t
+    from quant90.ingest.multisport import sync_all
+    from quant90.ingest.pipeline import data_dir
+    from quant90.reporting.monitor import provider_status
+    sources = a.sources.split(",") if a.sources else None
+    while True:
+        with _session() as s:
+            res = sync_all(s, data_dir(), sources, download=not a.no_download)
+            status = provider_status(s)
+        print(json.dumps({"results": res, "health": status}, indent=2, default=str))
+        if not a.loop:
+            return 0 if all(r["status"] == "ok" for r in res) else 2
+        _t.sleep(a.interval)
+
+
+def cmd_monitor(_a) -> int:
+    from quant90.reporting.monitor import issue_counts, open_issues, provider_status
+    with _session() as s:
+        print(json.dumps({"providers": provider_status(s), "issue_counts": issue_counts(s),
+                          "open_issues": open_issues(s, 20)}, indent=2, default=str))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="quant90", description=BANNER)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -152,6 +177,13 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--out")
     r.set_defaults(fn=cmd_report)
     sub.add_parser("mcp", help="run the MCP server on stdio (for Claude)").set_defaults(fn=cmd_mcp)
+    sy = sub.add_parser("sync", help="refresh multi-sport sources (NFL, F1, MLB, NBA history, internationals)")
+    sy.add_argument("--sources", help="comma-separated source ids")
+    sy.add_argument("--no-download", action="store_true", help="re-ingest local files only")
+    sy.add_argument("--loop", action="store_true", help="keep running")
+    sy.add_argument("--interval", type=int, default=3600, help="seconds between loops")
+    sy.set_defaults(fn=cmd_sync)
+    sub.add_parser("monitor", help="provider health, staleness and reconciliation issues").set_defaults(fn=cmd_monitor)
     sub.add_parser("verify-ledger", help="recompute the prediction ledger hash chain").set_defaults(fn=cmd_verify_ledger)
     return p
 

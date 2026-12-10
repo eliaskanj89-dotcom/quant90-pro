@@ -72,3 +72,17 @@ def test_paid_providers_need_key_and_owner_approval(cls, monkeypatch):
         a._require()  # key alone is not enough
     monkeypatch.setenv("QUANT90_ALLOW_PAID_PROVIDERS", "1")
     assert a.health().status == "untested"
+
+
+def test_statsbomb_shot_summary_excludes_shootout():
+    from quant90.adapters.statsbomb import shot_summary
+
+    def shot(team, pid, outcome, xg, period=1):
+        return {"type": {"name": "Shot"}, "period": period, "team": {"name": team},
+                "player": {"id": pid, "name": f"p{pid}"}, "shot": {"outcome": {"name": outcome}, "statsbomb_xg": xg}}
+    ev = [shot("A", 1, "Goal", 0.3), shot("A", 1, "Saved", 0.1), shot("B", 2, "Off T", 0.05),
+          shot("B", 2, "Goal", 0.76, period=5), {"type": {"name": "Pass"}}]
+    teams, players = shot_summary(ev)
+    assert teams["A"] == {"shots": 2, "shots_on_target": 2, "goals": 1, "xg": pytest.approx(0.4)}
+    assert teams["B"]["shots"] == 1 and teams["B"]["goals"] == 0
+    assert players[1]["goals"] == 1 and players[2]["team"] == "B"

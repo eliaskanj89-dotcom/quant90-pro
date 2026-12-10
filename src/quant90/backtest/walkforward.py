@@ -29,6 +29,7 @@ from quant90.core.provenance import utcnow
 from quant90.models.baselines import BaseRates, EloLogit, elo_history
 from quant90.models.data import load_matches, market_probs
 from quant90.models.dixon_coles import DixonColes
+from quant90.models.stacking import STACKS, stack
 from quant90.storage.db import BacktestRun
 
 LEAGUES = ("E0", "SP1", "D1", "I1", "F1")
@@ -47,6 +48,7 @@ class Config:
     write_ledger: bool = True
     bootstrap: int = 2000
     models: tuple[str, ...] = ("base_rates", "elo_logit", "poisson", "dixon_coles")
+    stacking: bool = True
     extra: dict = field(default_factory=dict)
 
 
@@ -92,6 +94,9 @@ def run_predictions(df: pd.DataFrame, cfg: Config) -> tuple[pd.DataFrame, dict[s
     preds = {k: v[keep] for k, v in preds.items()}
     preds["market_close"] = market_probs(out, "pin_close", cfg.devig)
     preds["market_pre"] = market_probs(out, "pin_pre", cfg.devig)
+    if cfg.stacking:
+        months_arr = out.date.dt.to_period("M").astype(str).to_numpy()
+        preds.update(stack(preds, out.y.to_numpy(), months_arr))
     return out.reset_index(drop=True), preds, blocks
 
 
@@ -126,6 +131,17 @@ def evaluate(out: pd.DataFrame, preds: dict[str, np.ndarray], cfg: Config) -> di
                                         "p": b["p_two_sided"], "model_beats_market": b["ci_high"] < 0,
                                         "market_beats_model": b["ci_low"] > 0}
             tests.append((f"vs_market/{per}/{k}", b["p_two_sided"]))
+        # same-information benchmark: Pinnacle pre-match snapshot
+        res.setdefault("vs_market_pre", {})[per] = {}
+        mp = M.log_loss(preds["market_pre"][sel], y[sel])
+        for k, P in preds.items():
+            if k.startswith("market"):
+                continue
+            b = M.cluster_bootstrap(M.log_loss(P[sel], y[sel]) - mp, dates[sel], n=cfg.bootstrap)
+            res["vs_market_pre"][per][k] = {"log_loss_diff": b["mean"], "ci_low": b["ci_low"], "ci_high": b["ci_high"],
+                                            "p": b["p_two_sided"], "model_beats_market": b["ci_high"] < 0,
+                                            "market_beats_model": b["ci_low"] > 0}
+            tests.append((f"vs_market_pre/{per}/{k}", b["p_two_sided"]))
     sel = common
     for k, P in preds.items():
         res["calibration"][k] = {lab: M.ece(P[sel, j], (y[sel] == j).astype(int))[0] for j, lab in enumerate("HDA")}
@@ -167,6 +183,7 @@ def write_ledger(session: Session, out: pd.DataFrame, preds: dict, blocks: list[
     months = out.date.dt.to_period("M").astype(str).to_numpy()
     versions = {m.name: (m.version, m.family) for m in models}
     versions.update({"market_close": ("pinnacle_close_power", "market"), "market_pre": ("pinnacle_pre_power", "market")})
+    versions.update({k: ("1", fam) for k, (_i, fam) in STACKS.items()})
     recs = []
     for k, P in preds.items():
         ver, fam = versions[k]

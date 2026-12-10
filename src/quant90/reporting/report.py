@@ -42,6 +42,13 @@ def backtest_markdown(run: BacktestRun) -> str:
         for k, v in d.items():
             verdict = "beats market" if v["model_beats_market"] else ("market better" if v["market_beats_model"] else "no clear difference")
             L.append(f"| {per} | {k} | {_f(v['log_loss_diff'])} | [{_f(v['ci_low'])}, {_f(v['ci_high'])}] | {verdict} |")
+    if s.get("vs_market_pre"):
+        L += ["", "### Log loss minus Pinnacle pre-match snapshot (same information time as the models), 95% CI", "",
+              "| period | model | diff | CI | verdict |", "|---|---|---|---|---|"]
+        for per, d in s["vs_market_pre"].items():
+            for k, v in d.items():
+                verdict = "beats market" if v["model_beats_market"] else ("market better" if v["market_beats_model"] else "no clear difference")
+                L.append(f"| {per} | {k} | {_f(v['log_loss_diff'])} | [{_f(v['ci_low'])}, {_f(v['ci_high'])}] | {verdict} |")
     L += ["", f"### Paper bets (stake 1 when p × Pinnacle pre-match odds − 1 ≥ {c['edge']})", "",
           "| model | period | bets | ROI | ROI CI | hit rate | CLV |", "|---|---|---|---|---|---|---|"]
     for k, d in s["paper_bets"].items():
