@@ -1,0 +1,13 @@
+services:
+  dashboard:
+    build: .
+    ports: ["8501:8501"]
+    volumes: ["./data:/app/data"]
+    env_file: [.env]
+  worker:
+    build: .
+    volumes: ["./data:/app/data"]
+    env_file: [.env]
+    profiles: ["tools"]
+    entrypoint: ["quant90"]
+    command: ["--help"]

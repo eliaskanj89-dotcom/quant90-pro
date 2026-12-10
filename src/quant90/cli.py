@@ -1,0 +1,124 @@
+"""QUANT90 command line. Research and paper-testing only: nothing here places a wager."""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+BANNER = "QUANT90 PRO - research and paper-testing only. No bookmaker accounts, no wagers, no real money."
+
+
+def _session():
+    from quant90.storage.db import get_engine, init_db, session_factory
+    engine = get_engine()
+    init_db(engine)
+    return session_factory(engine)()
+
+
+def cmd_init_db(_a) -> int:
+    from quant90.storage.db import db_url
+    _session().close()
+    print(f"database ready: {db_url()}")
+    return 0
+
+
+def cmd_fetch(a) -> int:
+    """Acquire raw data. Each source reports success or the exact failure; nothing is substituted."""
+    from quant90.adapters.base import ProviderBlocked
+    from quant90.adapters.football_data_uk import DIVISIONS, FootballDataUK, season_code
+    from quant90.adapters.openfootball_ucl import OpenFootballUCL
+    from quant90.adapters.statsbomb import StatsBombOpenData
+    from quant90.ingest.pipeline import data_dir
+    root = data_dir() / "raw"
+    results = {}
+    for name, ad in (("openfootball_ucl", OpenFootballUCL(root / "openfootball" / "champions-league")),
+                     ("statsbomb_open", StatsBombOpenData(root / "statsbomb" / "open-data"))):
+        try:
+            results[name] = {"status": "ok", "commit": ad.sync()}
+        except ProviderBlocked as exc:
+            results[name] = {"status": "blocked", "detail": str(exc)}
+    fd = FootballDataUK(root / "football_data_uk")
+    got, failed = 0, []
+    for div in DIVISIONS:
+        for y in range(a.from_season, a.to_season + 1):
+            try:
+                fd.download(div, season_code(y))
+                got += 1
+            except ProviderBlocked as exc:
+                failed.append(str(exc))
+                if len(failed) >= 3 and got == 0:
+                    break
+        if len(failed) >= 3 and got == 0:
+            break
+    results["football_data_uk"] = {"status": "ok" if not failed else ("blocked" if got == 0 else "partial"),
+                                   "downloaded": got, "failures": failed[:5]}
+    print(json.dumps(results, indent=2))
+    return 0 if all(v["status"] == "ok" for v in results.values()) else 2
+
+
+def cmd_ingest(_a) -> int:
+    from quant90.ingest.pipeline import ingest_all
+    with _session() as s:
+        out = ingest_all(s)
+    print(json.dumps(out, indent=2, default=str))
+    return 0
+
+
+def cmd_coverage(a) -> int:
+    from quant90.reporting.coverage import coverage_matrix, coverage_summary
+    with _session() as s:
+        df = coverage_matrix(s) if a.full else coverage_summary(s)
+    if a.csv:
+        df.to_csv(a.csv, index=False)
+        print(f"written {a.csv}")
+    else:
+        print(df.to_string(index=False) if a.full else df.T.to_string())
+    return 0
+
+
+def cmd_health(a) -> int:
+    from quant90.ingest.pipeline import data_dir
+    from quant90.reporting.health import source_health
+    with _session() as s:
+        rows = source_health(s, data_dir(), check_network=not a.offline)
+    print(json.dumps(rows, indent=2, default=str))
+    return 0
+
+
+def cmd_verify_ledger(_a) -> int:
+    from quant90.core.ledger import verify_chain
+    with _session() as s:
+        ok, n, bad = verify_chain(s)
+    print(json.dumps({"ok": ok, "rows_checked": n, "first_bad_seq": bad}))
+    return 0 if ok else 1
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="quant90", description=BANNER)
+    sub = p.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("init-db", help="create tables and ledger triggers").set_defaults(fn=cmd_init_db)
+    f = sub.add_parser("fetch", help="download/sync raw historical data from the original sources")
+    f.add_argument("--from-season", type=int, default=1993)
+    f.add_argument("--to-season", type=int, default=2026)
+    f.set_defaults(fn=cmd_fetch)
+    sub.add_parser("ingest", help="load raw data into the database (idempotent)").set_defaults(fn=cmd_ingest)
+    c = sub.add_parser("coverage", help="data coverage matrix")
+    c.add_argument("--full", action="store_true", help="per competition-season cells instead of a summary")
+    c.add_argument("--csv")
+    c.set_defaults(fn=cmd_coverage)
+    h = sub.add_parser("health", help="source health and freshness")
+    h.add_argument("--offline", action="store_true")
+    h.set_defaults(fn=cmd_health)
+    sub.add_parser("verify-ledger", help="recompute the prediction ledger hash chain").set_defaults(fn=cmd_verify_ledger)
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    print(BANNER, file=sys.stderr)
+    return args.fn(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

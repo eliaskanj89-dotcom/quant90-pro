@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "quant90"
+version = "0.1.0"
+description = "QUANT90 PRO: football probability research and paper-testing platform (research only, no wagering)"
+requires-python = ">=3.11"
+dependencies = [
+  "numpy==2.5.3",
+  "pandas==3.0.5",
+  "scipy==1.18.1",
+  "scikit-learn==1.10.0",
+  "sqlalchemy==2.1.10",
+  "pydantic==2.13.5",
+]
+
+[project.optional-dependencies]
+dashboard = ["streamlit==1.68.0", "plotly==7.2.0"]
+mcp = ["mcp==2.3.0"]
+dev = ["pytest==9.1.1"]
+
+[project.scripts]
+quant90 = "quant90.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-q"

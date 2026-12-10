@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+.env
+*.egg-info/
+# Third-party data is never committed (licence terms: Football-Data.co.uk, StatsBomb)
+data/*
+!data/README.md
+*.sqlite
+*.db
+reports/

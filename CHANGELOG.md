@@ -1,0 +1,32 @@
+# Changelog
+
+Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow SemVer.
+
+## [Unreleased]
+
+### Added
+- Project scaffold: pinned dependencies, src layout, CI (pytest on Python 3.13), Dockerfile and
+  docker-compose, NOTICE with data licences, `.env.example` without secrets.
+- `core`: odds conversion (decimal, fractional, American), overround, de-vig (proportional,
+  power, Shin), settlement (1X2, DNB, double chance, BTTS, totals and Asian handicap with quarter
+  lines), scoring metrics (log loss, Brier, RPS, ECE, cluster bootstrap, max drawdown),
+  provenance envelope, append-only hash-chained prediction ledger.
+- `storage`: schema for competitions, seasons, teams, provider id map, fixtures, team and player
+  stats, line-ups, bookmakers, price observations, split observations, splits coverage, ratings,
+  predictions, backtest runs and ingest runs. UPDATE and DELETE on the ledger are blocked by
+  database triggers (SQLite and PostgreSQL).
+- Adapters: Football-Data.co.uk (checksummed CSVs), openfootball Champions League (CC0 text
+  parser incl. extra time and penalties), StatsBomb open data (matches, line-ups). Disabled
+  stubs for ClubElo, Sportmonks, The Odds API and Sportradar splits.
+- Ingest pipeline: idempotent, logged per run, deterministic team resolution with an alias table.
+- Coverage matrix (competition × season × data type, historical vs live) and source health.
+- CLI: `init-db`, `fetch`, `ingest`, `coverage`, `health`, `verify-ledger`.
+- Docs: repository evaluation, architecture, PRO repository audit, data-provider feasibility.
+
+### Known limitations
+- football-data.co.uk and api.clubelo.com are blocked by the build environment's network
+  policy; the 2012/13–2025/26 Football-Data files were verified byte-for-byte against the
+  original site and loaded from a local cache. Seasons before 2012/13 and the current 2026/27
+  season are not loaded yet.
+- Pinnacle closing prices in Football-Data.co.uk stop around January 2026.
+- StatsBomb event data (xG) is not ingested yet.

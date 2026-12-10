@@ -1,0 +1,65 @@
+# QUANT90 PRO
+
+Football probability research and paper-testing platform.
+
+> **Research and paper-testing only.** QUANT90 does not connect to bookmaker accounts, place
+> wagers, handle deposits or move money. Nothing it produces is a promise of profit. Model output
+> is compared against margin-adjusted bookmaker probabilities, and when the market is more
+> accurate the reports say so.
+
+## Status
+
+MVP under construction. See [CHANGELOG.md](CHANGELOG.md) for what is implemented and tested.
+
+| Area | State |
+|---|---|
+| Database schema (fixtures, prices, splits, ledger) | implemented, tested |
+| Historical ingest: Football-Data.co.uk, openfootball UCL, StatsBomb open data | implemented, tested |
+| Coverage matrix and source health | implemented, tested |
+| Live data | **none active**. Paid providers need owner approval. |
+| Betting splits | schema and interface only; every value is explicitly `missing` |
+
+## Quick start
+
+```bash
+python -m venv .venv && . .venv/bin/activate
+pip install -e ".[dev,dashboard,mcp]"
+cp .env.example .env            # no keys are needed for the €0 MVP
+quant90 init-db
+quant90 fetch                   # downloads raw data from the original sources
+quant90 ingest
+quant90 coverage                # what data exists, per competition and data type
+quant90 health --offline
+pytest
+```
+
+## Layout
+
+```
+src/quant90/
+  core/        odds conversion and de-vig, settlement, metrics, provenance, hash-chained ledger
+  storage/     SQLAlchemy schema (SQLite default, PostgreSQL via QUANT90_DB_URL)
+  identity/    deterministic team-name resolution (config/team_aliases.csv)
+  adapters/    one adapter per source; paid providers are disabled until approved
+  ingest/      idempotent historical ingest with per-run logs
+  reporting/   coverage matrix, source health
+config/        team aliases
+docs/          architecture, repository audit, data-provider feasibility
+tests/         pytest suite
+```
+
+## Data rules
+
+* Every observation stores its source. Prices store their phase (`pre_match_snapshot` or
+  `closing`); Football-Data.co.uk gives no capture time, so `captured_at` is NULL with a note.
+* Incomplete price sets are skipped, never filled. Missing statistics stay NULL.
+* Betting splits are only stored from a licensed provider. None is configured, so
+  `splits_coverage` marks every competition-season as `missing`.
+* Historical availability is never presented as live availability.
+* Raw third-party data is not committed. See [NOTICE.md](NOTICE.md) for licences and attribution.
+
+## Configuration
+
+Environment variables (see `.env.example`): `QUANT90_DB_URL`, `QUANT90_DATA_DIR`, and the API keys
+for future paid providers. A paid adapter only runs when its key is set **and**
+`QUANT90_ALLOW_PAID_PROVIDERS=1` is set by the owner.
