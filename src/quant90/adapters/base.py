@@ -33,6 +33,9 @@ class SourceMeta:
     url: str | None
     live_capable: bool
     notes: str = ""
+    latency: str = "historical"  # historical | scheduled | delayed | live  (what we actually deliver, not the provider's best)
+    min_interval_minutes: int = 360  # never poll more often than this (provider limits and courtesy)
+    cost: str = "$0"
 
 
 @dataclass

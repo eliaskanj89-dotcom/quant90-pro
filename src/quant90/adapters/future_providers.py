@@ -18,7 +18,8 @@ from quant90.adapters.base import Adapter, Health, PaidProviderAdapter, SourceMe
 class ClubElo(Adapter):
     meta = SourceMeta(id="clubelo", name="ClubElo", kind="api", licence="Free API; attribution to clubelo.com",
                       terms_status="approved", url="http://api.clubelo.com", live_capable=False,
-                      notes="Daily club Elo ratings. Not yet ingested: host blocked by the build environment's network policy.")
+                      notes="Daily club Elo ratings, ingested by the scheduled collector (global_sources.ClubEloRatings). "
+                            "This entry only checks reachability from the current machine.")
 
     def health(self) -> Health:
         try:
@@ -42,10 +43,11 @@ class Sportmonks(PaidProviderAdapter):
 
 class TheOddsAPI(PaidProviderAdapter):
     env_key = "THE_ODDS_API_KEY"
-    meta = SourceMeta(id="the_odds_api", name="The Odds API v4", kind="api",
-                      licence="Commercial subscription (free tier: 500 credits/month)", terms_status="not_configured",
+    meta = SourceMeta(id="the_odds_api_paid", name="The Odds API v4 (paid tiers)", kind="api",
+                      licence="Commercial subscription", terms_status="not_configured",
                       url="https://api.the-odds-api.com/v4", live_capable=True,
-                      notes="Planned: multi-bookmaker pre-match odds and 5-minute historical snapshots. Not configured.")
+                      notes="Paid tiers (historical snapshots, more credits). Not approved. The free tier is used by "
+                            "global_sources.TheOddsAPIFree when THE_ODDS_API_KEY is set.")
 
     def odds_request(self, sport_key: str, regions: str = "uk,eu", markets: str = "h2h,totals,spreads") -> str:
         self._require()

@@ -53,6 +53,14 @@ class Resolver:
             self.cache[(m.provider, m.provider_key)] = m.internal_id
         self.canonical = {normalise(t.name): t.id for t in session.execute(select(Team)).scalars()}
 
+    def lookup(self, provider: str, key: str) -> str | None:
+        """Existing team id for a provider name, or None. Never creates a team (used for cross-source checks)."""
+        if (provider, key) in self.cache:
+            return self.cache[(provider, key)]
+        norm = normalise(key)
+        target = self.aliases.get(norm)
+        return self.canonical.get(normalise(target)) if target else self.canonical.get(norm)
+
     def team(self, provider: str, key: str, country: str | None = None, must_match: bool = False) -> str:
         ck = (provider, key)
         if ck in self.cache:

@@ -323,6 +323,63 @@ class SportEventForecast(Base):
     source_id: Mapped[str] = mapped_column(ForeignKey("source.id"))
 
 
+class SportEventPeriod(Base):
+    """Score by period (half, quarter, set, inning, innings) as published by the source."""
+    __tablename__ = "sport_event_period"
+    __table_args__ = (UniqueConstraint("event_id", "period", "source_id"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    event_id: Mapped[str] = mapped_column(ForeignKey("sport_event.id"), index=True)
+    period: Mapped[str] = mapped_column(String(20))  # 'HT', 'Q1', 'S1', 'I1', 'inn1' ...
+    seq: Mapped[int] = mapped_column(Integer)
+    home: Mapped[float | None] = mapped_column(Float)
+    away: Mapped[float | None] = mapped_column(Float)
+    source_id: Mapped[str] = mapped_column(ForeignKey("source.id"))
+
+
+class SportEventStat(Base):
+    """A team or athlete statistic for one event (long format: one row per entity and stat)."""
+    __tablename__ = "sport_event_stat"
+    __table_args__ = (UniqueConstraint("event_id", "entity_kind", "entity", "stat", "source_id"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    event_id: Mapped[str] = mapped_column(ForeignKey("sport_event.id"), index=True)
+    entity_kind: Mapped[str] = mapped_column(String(10))  # team | athlete
+    entity: Mapped[str] = mapped_column(String(120), index=True)
+    side: Mapped[str | None] = mapped_column(String(10))  # home | away | None (multi-participant)
+    stat: Mapped[str] = mapped_column(String(60), index=True)
+    value: Mapped[float | None] = mapped_column(Float)
+    source_id: Mapped[str] = mapped_column(ForeignKey("source.id"))
+
+
+class Athlete(Base):
+    """An individual competitor (tennis player, driver, fighter, chess player) as named by a source."""
+    __tablename__ = "athlete"
+    __table_args__ = (UniqueConstraint("sport", "source_id", "source_key"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    sport: Mapped[str] = mapped_column(String(30), index=True)
+    name: Mapped[str] = mapped_column(String(120), index=True)
+    country: Mapped[str | None] = mapped_column(String(60))
+    detail: Mapped[dict | None] = mapped_column(JSON)
+    source_id: Mapped[str] = mapped_column(ForeignKey("source.id"))
+    source_key: Mapped[str] = mapped_column(String(120))
+
+
+class SportEventPrice(Base):
+    """Append-only multi-bookmaker price snapshot (e.g. The Odds API). Each poll adds rows; movement =
+    the sequence of captured_at values. Never overwritten."""
+    __tablename__ = "sport_event_price"
+    __table_args__ = (UniqueConstraint("event_id", "bookmaker", "market", "selection", "line", "captured_at", "source_id"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    event_id: Mapped[str] = mapped_column(ForeignKey("sport_event.id"), index=True)
+    bookmaker: Mapped[str] = mapped_column(String(60))
+    market: Mapped[str] = mapped_column(String(20))  # h2h | spreads | totals
+    selection: Mapped[str] = mapped_column(String(120))
+    line: Mapped[float | None] = mapped_column(Float)
+    odds_decimal: Mapped[float] = mapped_column(Float)
+    bookmaker_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    captured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    source_id: Mapped[str] = mapped_column(ForeignKey("source.id"))
+
+
 class ReconciliationLog(Base):
     """Every change to a stored result or status, and every cross-source disagreement."""
     __tablename__ = "reconciliation_log"

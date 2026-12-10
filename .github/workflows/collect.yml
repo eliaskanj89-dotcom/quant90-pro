@@ -1,0 +1,79 @@
+# QUANT90 GLOBAL scheduled collector.
+#
+# Scheduled polling, not real-time monitoring: GitHub starts this job about every 6 hours (schedules can
+# be delayed by GitHub under load). Each source also enforces its own minimum interval, so daily or weekly
+# sources are skipped on runs where they are not due.
+#
+# State: the collector database and raw files live in the Actions cache (key collector-<run id>, restored
+# from the newest collector-* entry). If the cache is evicted (7 days unused, or the 10 GB repo limit),
+# the next run rebuilds from the sources. Nothing collected is committed to the repository.
+#
+# Failure: a source that is blocked or not configured is recorded and the job still succeeds; a source
+# whose parsing fails makes the job fail, and GitHub emails the repository owner. Stored data is never
+# overwritten by a failed run.
+name: collect
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Ignore each source's minimum polling interval"
+        type: boolean
+        default: false
+      sources:
+        description: "Comma-separated source ids (empty = all)"
+        type: string
+        default: ""
+permissions:
+  contents: read
+concurrency:
+  group: collector
+  cancel-in-progress: false
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      QUANT90_DB_URL: sqlite:///data/collector.sqlite
+      THE_ODDS_API_KEY: ${{ secrets.THE_ODDS_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -e ".[collector]"
+      - name: Restore collector state
+        uses: actions/cache/restore@v4
+        with:
+          path: data
+          key: collector-${{ github.run_id }}
+          restore-keys: collector-
+      - run: quant90 init-db
+      - name: Collect
+        env:
+          FORCE: ${{ inputs.force }}
+          SOURCES: ${{ inputs.sources }}
+        run: |
+          ARGS=(--summary "$GITHUB_STEP_SUMMARY")
+          if [ "$FORCE" = "true" ]; then ARGS+=(--force); fi
+          if [ -n "$SOURCES" ]; then ARGS+=(--sources "$SOURCES"); fi
+          quant90 collect "${ARGS[@]}" > collect.json
+      - name: Health snapshot
+        if: always()
+        run: quant90 monitor > monitor.json || true
+      - name: Save collector state
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: data
+          key: collector-${{ github.run_id }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: collector-report-${{ github.run_id }}
+          path: |
+            collect.json
+            monitor.json
+          retention-days: 14

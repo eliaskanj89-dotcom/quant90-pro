@@ -48,6 +48,8 @@ def fetch(url: str, timeout: int = 120, retries: int = RETRIES) -> bytes:
                 return r.read()
         except Exception as exc:  # noqa: BLE001
             last = exc
+            if getattr(exc, "code", None) in (401, 403, 404, 410):
+                break  # permanent: retrying will not help and wastes the provider's quota
             time.sleep(2 ** i)
     raise ProviderBlocked(f"{url}: {last}")
 
@@ -55,6 +57,7 @@ def fetch(url: str, timeout: int = 120, retries: int = RETRIES) -> bytes:
 class GitHubFileSource(Adapter):
     """Base: a set of files with a manifest (file, url, sha256, bytes, retrieved_at)."""
     files: dict[str, str] = {}  # local name -> url
+    skip_missing = False  # True: a 404 for one file (not published yet) is recorded and skipped
 
     def __init__(self, root: Path):
         self.dir = Path(root) / "raw" / self.meta.id
@@ -72,8 +75,15 @@ class GitHubFileSource(Adapter):
         self.dir.mkdir(parents=True, exist_ok=True)
         man = self.manifest()
         changed = 0
+        missing = []
         for name, url in self.file_list().items():
-            body = fetch(url)
+            try:
+                body = fetch(url)
+            except ProviderBlocked as exc:
+                if self.skip_missing and "404" in str(exc):
+                    missing.append(name)
+                    continue
+                raise
             sha = hashlib.sha256(body).hexdigest()
             if man.get(name, {}).get("sha256") != sha:
                 changed += 1
@@ -83,7 +93,7 @@ class GitHubFileSource(Adapter):
             w = csv.DictWriter(fh, fieldnames=["file", "url", "sha256", "bytes", "retrieved_at"])
             w.writeheader()
             w.writerows(man.values())
-        return {"files": len(man), "changed": changed}
+        return {"files": len(man), "changed": changed, **({"not_published": missing} if missing else {})}
 
     def read(self, name: str) -> bytes:
         p = self.dir / name
@@ -120,7 +130,8 @@ class NFLverseSchedules(GitHubFileSource):
     meta = SourceMeta(id="nflverse", name="nflverse schedules (nflverse-data)", kind="dataset", licence="CC BY 4.0 (nflverse)",
                       terms_status="approved", url="https://github.com/nflverse/nflverse-data/releases/tag/schedules",
                       live_capable=False, notes="NFL schedule 1999-present with results and closing spread, total and moneylines. "
-                                                "Refreshed by nflverse; not a live feed.")
+                                                "Refreshed by nflverse; not a live feed.",
+                      latency="delayed", min_interval_minutes=720)
     files = {"games.csv": "https://github.com/nflverse/nflverse-data/releases/download/schedules/games.csv"}
     LINE_NOTE = ("Closing line as published by nflverse; no capture time. Spread stored from the home side "
                  "(nflverse spread_line > 0 means the home team was favoured).")
@@ -166,7 +177,8 @@ class NFLverseSchedules(GitHubFileSource):
 class F1DB(GitHubFileSource):
     meta = SourceMeta(id="f1db", name="F1DB", kind="dataset", licence="CC BY 4.0 (F1DB, f1db.com)", terms_status="approved",
                       url="https://github.com/f1db/f1db", live_capable=False,
-                      notes="Formula 1 championship races and classifications 1950-present. Released after race weekends.")
+                      notes="Formula 1 championship races and classifications 1950-present. Released after race weekends.",
+                      latency="delayed", min_interval_minutes=1440)
     files = {"f1db-csv.zip": "https://github.com/f1db/f1db/releases/latest/download/f1db-csv.zip"}
 
     def _table(self, z: zipfile.ZipFile, name: str) -> list[dict]:
@@ -203,7 +215,8 @@ class RetrosheetGameLogs(GitHubFileSource):
                       licence="Free; 'The information used here was obtained free of charge from and is copyrighted by "
                               "Retrosheet. Interested parties may contact Retrosheet at www.retrosheet.org.'",
                       terms_status="approved", url="https://github.com/chadwickbureau/retrosheet", live_capable=False,
-                      notes="MLB regular-season game logs. Released after each season; the current season is not included.")
+                      notes="MLB regular-season game logs. Released after each season; the current season is not included.",
+                      latency="historical", min_interval_minutes=10080)
     first_season, last_season = 2000, 2025
 
     def file_list(self) -> dict[str, str]:
@@ -230,7 +243,8 @@ class FiveThirtyEightNBA(GitHubFileSource):
     meta = SourceMeta(id="fivethirtyeight_nba", name="FiveThirtyEight NBA Elo (fivethirtyeight/data)", kind="dataset",
                       licence="CC BY 4.0 (FiveThirtyEight)", terms_status="approved",
                       url="https://github.com/fivethirtyeight/data/tree/master/nba-elo", live_capable=False,
-                      notes="NBA/BAA/ABA games 1946-2015 with 538 pre-game Elo forecasts. Frozen dataset; no current seasons.")
+                      notes="NBA/BAA/ABA games 1946-2015 with 538 pre-game Elo forecasts. Frozen dataset; no current seasons.",
+                      latency="historical", min_interval_minutes=43200)
     files = {"nbaallelo.csv": "https://raw.githubusercontent.com/fivethirtyeight/data/master/nba-elo/nbaallelo.csv"}
 
     def events(self) -> list[dict]:
@@ -259,7 +273,8 @@ class FiveThirtyEightNBA(GitHubFileSource):
 class InternationalResults(GitHubFileSource):
     meta = SourceMeta(id="intl_results", name="International football results (martj42)", kind="community_dataset",
                       licence="CC0 1.0", terms_status="approved", url="https://github.com/martj42/international_results",
-                      live_capable=False, notes="Men's full internationals 1872-present, community maintained. Includes some scheduled fixtures.")
+                      live_capable=False, notes="Men's full internationals 1872-present, community maintained. Includes some scheduled fixtures.",
+                      latency="delayed", min_interval_minutes=1440)
     files = {"results.csv": "https://raw.githubusercontent.com/martj42/international_results/master/results.csv"}
 
     def events(self) -> list[dict]:

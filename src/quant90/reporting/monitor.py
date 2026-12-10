@@ -15,6 +15,9 @@ EXPECTED_MAX_AGE = {
     "nflverse": timedelta(days=2), "f1db": timedelta(days=10), "intl_results": timedelta(days=14),
     "retrosheet": timedelta(days=400), "fivethirtyeight_nba": None, "openfootball_ucl": timedelta(days=7),
     "statsbomb_open": timedelta(days=90), "football_data_uk": timedelta(days=7), "clubelo": timedelta(days=2),
+    "openfootball_leagues": timedelta(days=2), "tennis_mcp": timedelta(days=14), "nflverse_team_stats": timedelta(days=3),
+    "football_data_current": timedelta(days=5), "jolpica_f1": timedelta(days=3), "cricsheet": timedelta(days=3),
+    "lichess_broadcasts": timedelta(days=40), "the_odds_api": timedelta(days=2),
 }
 
 
@@ -29,9 +32,12 @@ def provider_status(session: Session) -> list[dict]:
         for r in runs:
             if r.status == "ok":
                 break
-            fails += 1
+            if r.status in ("failed", "blocked"):
+                fails += 1
         max_age = EXPECTED_MAX_AGE.get(src.id, timedelta(days=30))
-        if not runs:
+        if runs and runs[0].status == "not_configured" and last_ok is None:
+            state = "not_configured"
+        elif not runs:
             state = "never_synced" if src.terms_status != "not_configured" else "not_configured"
         elif last_ok is None:
             state = "failing"

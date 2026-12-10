@@ -18,7 +18,7 @@ from quant90.core.ledger import verify_chain  # noqa: E402
 from quant90.mcp_server import tools as T  # noqa: E402
 from quant90.storage.db import get_engine, init_db, session_factory  # noqa: E402
 
-st.set_page_config(page_title="QUANT90 PRO", layout="wide")
+st.set_page_config(page_title="QUANT90 GLOBAL", layout="wide")
 
 # Fixed entity -> colour mapping (validated dark-mode categorical steps; colour follows the entity)
 COLORS = {"market_close": "#338ced", "market_pre": "#9887ef", "dixon_coles": "#e76624", "poisson": "#00a888",
@@ -65,10 +65,11 @@ def sources_caption(env):
 st.markdown(
     "<div style='background:#2b2210;border:1px solid #d28e05;padding:8px 12px;border-radius:6px;color:#efefef'>"
     "<b>Research and paper-testing only.</b> No bookmaker accounts, no wagers, no real money. "
-    "<b>No live data source is connected</b>: everything shown is historical.</div>", unsafe_allow_html=True)
+    "<b>No live data source is connected</b>: results are historical or delayed, fixtures come from scheduled polling.</div>", unsafe_allow_html=True)
 
-PAGES = ["Multi-sport terminal", "Provider monitor", "Match center", "Teams & H2H", "Odds movements", "Probability comparison", "Model performance",
-         "Strategy lab", "Historical replay", "Data coverage & source health", "Prediction history"]
+PAGES = ["Global Event Center", "Scores & Fixtures", "Event Intelligence", "Market Analysis", "Statistical Research",
+         "Research Laboratory", "Automation Control Center", "Coverage Matrix", "Match center", "Teams & H2H",
+         "Probability comparison", "Model performance", "Historical replay", "Football coverage detail", "Prediction history"]
 page = st.sidebar.radio("Page", PAGES)
 st.sidebar.caption("Competitions: " + ", ".join(f"{k} = {v}" for k, v in COMPS.items()))
 
@@ -105,8 +106,138 @@ def freshness_badge(status: str) -> str:
 
 
 # ---------------------------------------------------------------------------------------------- pages
-if page == "Multi-sport terminal":
-    st.header("Multi-sport terminal")
+if page == "Global Event Center":
+    st.header("Global Event Center")
+    c1, c2 = st.columns(2)
+    day = c1.date_input("Date", value=pd.Timestamp.now("UTC").date())
+    days = c2.slider("Upcoming window (days)", 1, 30, 7)
+    env = call(T.events_on_date, day.isoformat())
+    ev = pd.DataFrame(env["data"]["events"])
+    st.subheader(f"Events on {day:%Y-%m-%d}: {env['data']['count']}")
+    if ev.empty:
+        st.info("No stored events on this date. That can mean no fixtures, or that no source covering it is connected.")
+    else:
+        st.dataframe(ev[["sport", "competition", "start_local", "start_tz", "home", "away", "home_score", "away_score",
+                         "status", "source", "retrieved_at"]], hide_index=True, width="stretch")
+    up = pd.DataFrame(call(T.upcoming_fixtures, None, None, days)["data"]["events"])
+    st.subheader(f"Next {days} days")
+    if not up.empty:
+        cnt = up.groupby(["sport", "competition"]).size().reset_index(name="scheduled")
+        st.dataframe(cnt, hide_index=True, width="stretch")
+        st.dataframe(up[["date", "start_local", "start_tz", "sport", "competition", "home", "away", "status", "source"]],
+                     hide_index=True, width="stretch", height=380)
+    rep = call(T.daily_report, day.isoformat())["data"]
+    if rep["providers_needing_attention"]:
+        st.warning("Sources needing attention: " + ", ".join(p["source"] + " (" + p["state"] + ")"
+                                                           for p in rep["providers_needing_attention"]))
+    st.caption("Status 'result_pending' = the date has passed but the source has not published a score yet. "
+               "Nothing on this page is live.")
+    sources_caption(env)
+
+elif page == "Event Intelligence":
+    st.header("Event Intelligence")
+    c1, c2, c3 = st.columns(3)
+    ov = pd.DataFrame(cached("sports_overview")["data"]["rows"])
+    sport = c1.selectbox("Sport", sorted(ov.sport.unique()))
+    comp = c2.selectbox("Competition", sorted(ov[ov.sport == sport].competition.unique()))
+    status = c3.selectbox("Status", ["completed", "scheduled", "result_pending", "postponed", "cancelled", "incomplete"])
+    evs = call(T.get_sport_events, sport, comp, None, None, status, None, None, 300)["data"]["events"]
+    if not evs:
+        st.info("No events with this status.")
+    else:
+        label = {e["event_id"]: f"{e['date']} {e['home'] or e['name']} v {e['away'] or ''} ({e['status']})" for e in evs}
+        eid = st.selectbox("Event", list(label), format_func=label.get)
+        env = call(T.sport_event_detail, eid)
+        d = env["data"]
+        st.subheader(f"{d['home'] or d['name']} {'' if d['home_score'] is None else int(d['home_score'])} - "
+                     f"{'' if d['away_score'] is None else int(d['away_score'])} {d['away'] or ''}")
+        st.caption(f"{d['competition']} · {d['season']} · {d['stage'] or ''} · {d['date']} {d['start_local'] or ''} "
+                   f"{d['start_tz'] or ''} · status {d['status']} · retrieved {d['retrieved_at'][:16]} UTC")
+        if d["periods"]:
+            st.dataframe(pd.DataFrame(d["periods"]), hide_index=True)
+        if d["stats"]:
+            stt = pd.DataFrame(d["stats"]).pivot_table(index="stat", columns="entity", values="value", aggfunc="first")
+            st.dataframe(stt, width="stretch")
+        if d["results"]:
+            st.dataframe(pd.DataFrame(d["results"]), hide_index=True, width="stretch")
+        if d["lines"]:
+            st.dataframe(pd.DataFrame(d["lines"]), hide_index=True, width="stretch")
+            if d["market_fair_probs"]:
+                st.write("Market fair probabilities (closing, power de-vig):", d["market_fair_probs"])
+        if d["odds_snapshots"]:
+            st.write({k: v for k, v in d["odds_snapshots"].items() if k != "latest"})
+        if d["third_party_forecasts"]:
+            st.dataframe(pd.DataFrame(d["third_party_forecasts"]), hide_index=True)
+        st.caption("Betting splits: missing (no licensed source). " + ("Detail: " + str(d["detail"]) if d["detail"] else ""))
+        sources_caption(env)
+
+elif page == "Statistical Research":
+    st.header("Statistical Research: sport-specific models")
+    name = st.selectbox("Model", list(T.SPORT_MODELS), format_func=T.SPORT_MODELS.get)
+    if st.button("Run walk-forward evaluation"):
+        env = call(T.run_sport_model, name)
+        r = env["data"] or {}
+        if env["errors"]:
+            st.error(env["errors"])
+        else:
+            st.write({k: v for k, v in r.items() if k not in ("models",) and not k.endswith(("_reference",))
+                      and not isinstance(v, dict)})
+            st.dataframe(pd.DataFrame(r["models"]).T, width="stretch")
+            for k, v in r.items():
+                if isinstance(v, dict) and "ci" in v:
+                    st.write(f"**{k}**: log-loss diff {v['log_loss_diff']:+.4f}, 95% CI "
+                             f"[{v['ci'][0]:+.4f}, {v['ci'][1]:+.4f}] {('— ' + v['verdict']) if 'verdict' in v else ''}")
+            st.caption(r.get("uncertainty", ""))
+    st.caption("Features use only games completed before each prediction; models are refitted on earlier seasons only.")
+
+elif page == "Automation Control Center":
+    st.header("Automation Control Center")
+    st.info("Collection is scheduled polling (GitHub Actions every 6 hours, or `quant90 collect --loop` on an always-on "
+            "machine). It is not continuous real-time monitoring.")
+    from quant90.ingest.global_ingest import source_catalogue
+    cat = pd.DataFrame(source_catalogue())
+    ps = call(T.get_provider_status)
+    p = pd.DataFrame(ps["data"]["providers"])
+    m = cat.merge(p[["source", "state", "last_success", "consecutive_failures", "last_error"]], on="source", how="left")
+    m["state"] = m["state"].fillna("never_run_here")
+    st.dataframe(m[["source", "name", "latency", "min_interval_minutes", "cost", "state", "last_success",
+                    "consecutive_failures", "last_error"]], hide_index=True, width="stretch")
+    st.write("Reconciliation log by kind:", ps["data"]["issue_counts"] or "no entries")
+    if ps["data"]["open_issues"]:
+        st.dataframe(pd.DataFrame(ps["data"]["open_issues"]), hide_index=True, width="stretch")
+    with Session()() as s:
+        from quant90.storage.db import IngestRun
+        from sqlalchemy import select as _sel
+        runs = s.execute(_sel(IngestRun).order_by(IngestRun.started_at.desc()).limit(40)).scalars().all()
+        st.subheader("Recent runs")
+        st.dataframe(pd.DataFrame([{"source": r.source_id, "started": r.started_at, "status": r.status,
+                                    "rows_in": r.rows_in, "rows_written": r.rows_written,
+                                    "error": (r.detail or {}).get("error")} for r in runs]), hide_index=True, width="stretch")
+    st.caption("States compare the last successful run with each source's expected cadence. A failed source never "
+               "overwrites stored data; the next run retries it.")
+
+elif page == "Coverage Matrix":
+    st.header("Coverage Matrix: every sport, competition and source")
+    from quant90.ingest.global_ingest import source_catalogue
+    ov = pd.DataFrame(cached("sports_overview")["data"]["rows"])
+    cat = pd.DataFrame(source_catalogue()).rename(columns={"name": "source_name"})
+    g = ov.pivot_table(index=["sport", "competition", "source"], columns="status", values="events", aggfunc="sum",
+                       fill_value=0).reset_index()
+    span = ov.groupby(["sport", "competition", "source"]).agg(first=("first", "min"), last=("last", "max")).reset_index()
+    g = g.merge(span, on=["sport", "competition", "source"]).merge(
+        cat[["source", "latency", "min_interval_minutes", "cost", "licence", "notes"]], on="source", how="left")
+    g = g[g.groupby(["sport", "competition"])["source"].transform("size") > 0]
+    big = g[(g.drop(columns=["sport", "competition", "source", "first", "last", "latency", "min_interval_minutes", "cost",
+                             "licence", "notes"]).sum(axis=1) >= 20)]
+    st.dataframe(big, hide_index=True, width="stretch", height=520)
+    st.caption("Competitions with fewer than 20 stored events (mostly minor international tournaments) are hidden. "
+               "Club football 2012/13-2025/26 from Football-Data.co.uk is in the 'Football coverage detail' page.")
+    st.subheader("Not covered")
+    st.table(pd.DataFrame([{"area": k, "reason": v} for k, v in T.NOT_COVERED.items()]))
+    st.write("**Verified recurring cost: $0.** The Odds API free tier needs your own key; nothing is paid.")
+
+elif page == "Scores & Fixtures":
+    st.header("Scores & Fixtures")
     st.caption("Every row is labelled HISTORICAL (a final result) or SCHEDULED (a fixture from a refreshed file). "
                "Nothing on this page is live.")
     ov = cached("sports_overview")
@@ -172,17 +303,6 @@ if page == "Multi-sport terminal":
             st.plotly_chart(fig_style(fig, "Calibration: forecast vs observed home-win rate (10 quantile bins)", 380), width="stretch")
         sources_caption(r)
 
-elif page == "Provider monitor":
-    st.header("Provider monitor")
-    ps = call(T.get_provider_status)
-    p = pd.DataFrame(ps["data"]["providers"])
-    st.dataframe(p, hide_index=True, width="stretch")
-    st.write("Reconciliation log by kind:", ps["data"]["issue_counts"] or "no entries")
-    if ps["data"]["open_issues"]:
-        st.dataframe(pd.DataFrame(ps["data"]["open_issues"]), hide_index=True, width="stretch")
-    st.caption("States: fresh / stale compare the last successful sync with each source's expected refresh cadence. "
-               "'frozen_dataset' sources are not updated by their publisher. live_active is false for every source.")
-
 elif page == "Match center":
     st.header("Historical match center")
     env, fx = fixture_picker("mc")
@@ -246,7 +366,7 @@ elif page == "Teams & H2H":
         st.caption(h["data"]["caveat"])
     sources_caption(h)
 
-elif page == "Odds movements":
+elif page == "Market Analysis":
     st.header("Historical odds movements: pre-match snapshot to close")
     st.caption("Football-Data.co.uk records two price points per bookmaker, without capture times: a pre-match "
                "snapshot (usually Friday afternoon for weekend games) and a price collected close to kick-off. "
@@ -267,6 +387,31 @@ elif page == "Odds movements":
             st.dataframe(pd.DataFrame(mo["data"]["derived"]).drop(columns=["fair_probs_proportional"]), hide_index=True,
                          width="stretch")
         sources_caption(mo)
+    st.subheader("Multi-bookmaker snapshots (The Odds API)")
+    with Session()() as s:
+        from sqlalchemy import func as _f, select as _sel
+        from quant90.storage.db import SportEvent as _E, SportEventPrice as _P
+        n = s.execute(_sel(_f.count(_P.id))).scalar()
+        if not n:
+            st.info("No snapshots stored. They appear once THE_ODDS_API_KEY is configured for the collector "
+                    "(free tier, 500 credits/month). Nothing is estimated in the meantime.")
+        else:
+            evs = s.execute(_sel(_E.id, _E.event_date, _E.home, _E.away).join(_P, _P.event_id == _E.id).distinct()
+                            .order_by(_E.event_date)).all()
+            eid = st.selectbox("Event", [e[0] for e in evs], format_func={e[0]: f"{e[1]} {e[2]} v {e[3]}" for e in evs}.get)
+            px = pd.DataFrame([{"bookmaker": p.bookmaker, "selection": p.selection, "odds": p.odds_decimal,
+                                "captured_at": p.captured_at} for p in s.execute(
+                _sel(_P).where(_P.event_id == eid, _P.market == "h2h")).scalars()])
+            med = px.groupby(["captured_at", "selection"]).odds.median().reset_index()
+            fig = go.Figure()
+            for sel, col in (("home", COLORS["home"]), ("draw", COLORS["draw"]), ("away", COLORS["away"])):
+                d = med[med.selection == sel]
+                if not d.empty:
+                    fig.add_trace(go.Scatter(x=d.captured_at, y=d.odds, name=sel, mode="lines+markers",
+                                             line=dict(color=col, width=2), marker=dict(size=8)))
+            st.plotly_chart(fig_style(fig, "Median decimal price by snapshot time (UTC)"), width="stretch")
+            st.dataframe(px.sort_values("captured_at").tail(60), hide_index=True, width="stretch")
+            st.caption("Each point is a poll by the collector, not a tick. Movement between polls is not observed.")
 
 elif page == "Probability comparison":
     st.header("Model vs market probabilities")
@@ -316,8 +461,8 @@ elif page == "Model performance":
                         width="stretch")
         st.markdown(rep["data"]["markdown"])
 
-elif page == "Strategy lab":
-    st.header("Strategy lab")
+elif page == "Research Laboratory":
+    st.header("Research Laboratory")
     st.caption("Pre-defined, reproducible tests on stored data. Paper testing only.")
     name = st.selectbox("Hypothesis", ["favourite_longshot", "home_advantage_by_season", "market_vs_models"])
     r = cached("evaluate_hypothesis", name)
@@ -385,7 +530,7 @@ elif page == "Historical replay":
         st.caption("Minute-by-minute events are not stored, so the replay has four stages. Prices: Pinnacle, de-vigged.")
     sources_caption(env)
 
-elif page == "Data coverage & source health":
+elif page == "Football coverage detail":
     st.header("Data coverage and source health")
     st.info("Historical availability is shown separately from live availability. No live source is active.")
     cov = cached("get_coverage", None, False)

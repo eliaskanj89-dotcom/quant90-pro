@@ -14,7 +14,7 @@ from quant90.mcp_server import tools as T
 from quant90.storage.db import get_engine, init_db, session_factory
 
 INSTRUCTIONS = (
-    "QUANT90 research database (historical football data; research and paper-testing only). "
+    "QUANT90 research database (multi-sport historical and scheduled data; research and paper-testing only). "
     "Answer using tool outputs only. Quote the source and freshness that each envelope reports. "
     "If a tool returns an error or 'missing', say so; do not estimate the missing value. "
     "No live data is connected; scheduled events are refreshed files, not live. Betting splits are missing everywhere. "
@@ -144,6 +144,42 @@ def get_sport_event(event_id: str) -> dict:
 def get_provider_status() -> dict:
     """Provider freshness against expected refresh cadence, failures and open reconciliation issues."""
     return _call(T.get_provider_status)
+
+
+@server.tool()
+def events_on_date(day: str | None = None, sport: str | None = None) -> dict:
+    """All stored events on a date (ISO, default today UTC) across sports, with status, source and retrieval time."""
+    return _call(T.events_on_date, day, sport)
+
+
+@server.tool()
+def upcoming_fixtures(competition: str | None = None, sport: str | None = None, days: int = 14) -> dict:
+    """Scheduled or postponed events in the next N days, e.g. competition='Premier League' or 'NFL'."""
+    return _call(T.upcoming_fixtures, competition, sport, days)
+
+
+@server.tool()
+def compare_competitors(a: str, b: str, sport: str | None = None, last_n: int = 10) -> dict:
+    """Head-to-head record and recent form for two teams or athletes (names as the source spells them)."""
+    return _call(T.compare_competitors, a, b, sport, last_n)
+
+
+@server.tool()
+def sport_event_detail(event_id: str) -> dict:
+    """One event with period scores, team/athlete stats, lines and the latest multi-bookmaker odds snapshot."""
+    return _call(T.sport_event_detail, event_id)
+
+
+@server.tool()
+def run_sport_model(name: str) -> dict:
+    """Walk-forward evaluation: nfl_epa, tennis_surface, nfl_elo, nba_elo or mlb_elo. Reports log loss, Brier, ECE, CIs."""
+    return _call(T.run_sport_model, name)
+
+
+@server.tool()
+def daily_report(day: str | None = None) -> dict:
+    """Daily multi-sport briefing from stored data: today's events, next 7 days, recent results, stale sources."""
+    return _call(T.daily_report, day)
 
 
 def main() -> None:

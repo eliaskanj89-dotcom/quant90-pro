@@ -6,7 +6,7 @@ import json
 import sys
 from pathlib import Path
 
-BANNER = "QUANT90 PRO - research and paper-testing only. No bookmaker accounts, no wagers, no real money."
+BANNER = "QUANT90 GLOBAL - research and paper-testing only. No bookmaker accounts, no wagers, no real money."
 
 
 def _session():
@@ -143,6 +143,31 @@ def cmd_sync(a) -> int:
         _t.sleep(a.interval)
 
 
+def cmd_collect(a) -> int:
+    """QUANT90 GLOBAL collector: every source on its own cadence (scheduled polling, not a live stream)."""
+    from quant90.ingest.global_ingest import collect
+    from quant90.ingest.pipeline import data_dir
+    from quant90.reporting.monitor import provider_status
+    import time as _t
+    sources = a.sources.split(",") if a.sources else None
+    while True:
+        with _session() as s:
+            res = collect(s, data_dir(), sources, download=not a.no_download, force=a.force)
+            status = provider_status(s)
+        print(json.dumps({"results": res, "health": status}, indent=2, default=str), flush=True)
+        if not a.loop:
+            break
+        _t.sleep(a.interval)
+    if a.summary:
+        with open(a.summary, "a") as fh:
+            fh.write("| source | status | new events | note |\n|---|---|---|---|\n")
+            for r in res:
+                note = str(r.get("error") or r.get("reconciliation") or r.get("ratings") or "")[:160].replace("|", "/")
+                fh.write(f"| {r['source']} | {r['status']} | {r.get('new_events', r.get('fixtures_written', ''))} | {note} |\n")
+    bad = [r for r in res if r["status"] == "failed"]
+    return 2 if bad else 0
+
+
 def cmd_monitor(_a) -> int:
     from quant90.reporting.monitor import issue_counts, open_issues, provider_status
     with _session() as s:
@@ -177,6 +202,14 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--out")
     r.set_defaults(fn=cmd_report)
     sub.add_parser("mcp", help="run the MCP server on stdio (for Claude)").set_defaults(fn=cmd_mcp)
+    co = sub.add_parser("collect", help="QUANT90 GLOBAL collector: all sources, each on its own minimum interval")
+    co.add_argument("--sources", help="comma-separated source ids (default: all)")
+    co.add_argument("--no-download", action="store_true")
+    co.add_argument("--force", action="store_true", help="ignore each source's minimum polling interval")
+    co.add_argument("--summary", help="append a markdown table (e.g. $GITHUB_STEP_SUMMARY)")
+    co.add_argument("--loop", action="store_true", help="keep running (always-on machine); sources still obey their intervals")
+    co.add_argument("--interval", type=int, default=900, help="seconds between passes with --loop")
+    co.set_defaults(fn=cmd_collect)
     sy = sub.add_parser("sync", help="refresh multi-sport sources (NFL, F1, MLB, NBA history, internationals)")
     sy.add_argument("--sources", help="comma-separated source ids")
     sy.add_argument("--no-download", action="store_true", help="re-ingest local files only")

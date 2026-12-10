@@ -20,6 +20,14 @@ from quant90.storage.db import (Bookmaker, Competition, Fixture, Lineup, Player,
                                 Season, Source, SplitsCoverage, Team, TeamMatchStats)
 
 HISTORICAL_NOTE = "Historical record. Not live data."
+NOT_COVERED = {
+    "NBA (current seasons)": "only ESPN/NBA.com-derived packages found (hoopR, nba_api); upstream terms not cleared",
+    "NHL": "only NHL/ESPN-derived packages (fastRhockey); upstream terms not cleared",
+    "MLB (current season)": "Retrosheet publishes after the season; MLB Stats API terms not cleared",
+    "MMA, boxing, golf, rugby, volleyball, handball, esports": "no licensed free dataset found on GitHub (2026-12-10 search)",
+    "live scores": "no licensed free live feed; all scores are delayed or historical",
+    "betting splits": "no licensed source configured; never estimated",
+}
 
 
 def _src(session: Session, ids) -> list[SourceRef]:
@@ -364,9 +372,7 @@ def sports_overview(session: Session) -> dict:
     football = session.execute(select(func.count(Fixture.id), func.min(Fixture.match_date), func.max(Fixture.match_date))).one()
     return _env({"rows": rows, "club_football_fixtures": {"count": football[0], "first": str(football[1]), "last": str(football[2])},
                  "live_data": "No live feed is connected. 'scheduled' events come from periodically refreshed files.",
-                 "not_covered": {"NHL": "no licensed free source found", "tennis": "no licensed free source reachable",
-                                 "cricket": "Cricsheet (ODbL) host not reachable from this environment yet",
-                                 "MMA": "no licensed free source found"}},
+                 "not_covered": NOT_COVERED},
                 _src(session, {r["source"] for r in rows}))
 
 
@@ -426,3 +432,158 @@ def get_provider_status(session: Session) -> dict:
     from quant90.reporting.monitor import issue_counts, open_issues, provider_status
     return _env({"providers": provider_status(session), "issue_counts": issue_counts(session),
                  "open_issues": open_issues(session, 50)})
+
+
+# ------------------------------------------------------------------ QUANT90 GLOBAL tools
+def _event_row(e) -> dict:
+    return {"event_id": e.id, "sport": e.sport, "competition": e.competition, "season": e.season, "stage": e.stage,
+            "date": e.event_date.isoformat(), "start_local": e.start_local, "start_tz": e.start_tz, "name": e.name,
+            "home": e.home, "away": e.away, "home_score": e.home_score, "away_score": e.away_score, "status": e.status,
+            "source": e.source_id, "retrieved_at": e.retrieved_at.isoformat(), "freshness": _freshness(e.status)}
+
+
+def events_on_date(session: Session, day: str | None = None, sport: str | None = None) -> dict:
+    """Every stored event on one date (default: today, UTC), all sports."""
+    from quant90.storage.db import SportEvent
+    d = date.fromisoformat(day) if day else date.today()
+    q = select(SportEvent).where(SportEvent.event_date == d)
+    if sport:
+        q = q.where(SportEvent.sport == sport)
+    rows = [_event_row(e) for e in session.execute(q.order_by(SportEvent.sport, SportEvent.start_local)).scalars()]
+    fx = session.execute(select(func.count(Fixture.id)).where(Fixture.match_date == d)).scalar()
+    return _env({"date": d.isoformat(), "events": rows, "count": len(rows), "club_football_fixture_rows": fx,
+                 "note": "Scheduled polling only. A 'scheduled' event may already have started; scores are not live."},
+                _src(session, {r["source"] for r in rows}))
+
+
+def upcoming_fixtures(session: Session, competition: str | None = None, sport: str | None = None, days: int = 14) -> dict:
+    from quant90.storage.db import SportEvent
+    today = date.today()
+    q = select(SportEvent).where(SportEvent.status.in_(["scheduled", "postponed"]),
+                                 SportEvent.event_date.between(today, today + timedelta(days=min(days, 120))))
+    if competition:
+        q = q.where(SportEvent.competition == competition)
+    if sport:
+        q = q.where(SportEvent.sport == sport)
+    rows = [_event_row(e) for e in session.execute(q.order_by(SportEvent.event_date, SportEvent.start_local).limit(500)).scalars()]
+    return _env({"from": today.isoformat(), "days": days, "events": rows, "count": len(rows)},
+                _src(session, {r["source"] for r in rows}))
+
+
+def compare_competitors(session: Session, a: str, b: str, sport: str | None = None, last_n: int = 10) -> dict:
+    """Head-to-head and recent form for two teams or athletes from the multi-sport event table."""
+    from quant90.storage.db import SportEvent
+    base = [SportEvent.status == "completed"] + ([SportEvent.sport == sport] if sport else [])
+    h2h = session.execute(select(SportEvent).where(*base, or_(and_(SportEvent.home == a, SportEvent.away == b),
+                                                              and_(SportEvent.home == b, SportEvent.away == a)))
+                          .order_by(SportEvent.event_date.desc()).limit(50)).scalars().all()
+
+    def form(name):
+        evs = session.execute(select(SportEvent).where(*base, or_(SportEvent.home == name, SportEvent.away == name))
+                              .order_by(SportEvent.event_date.desc()).limit(last_n)).scalars().all()
+        w = d = l = 0
+        for e in evs:
+            mine, theirs = (e.home_score, e.away_score) if e.home == name else (e.away_score, e.home_score)
+            if mine is None or theirs is None:
+                continue
+            w, d, l = w + (mine > theirs), d + (mine == theirs), l + (mine < theirs)
+        return {"name": name, "matches": len(evs), "won": w, "drawn": d, "lost": l, "events": [_event_row(e) for e in evs]}
+
+    fa, fb = form(a), form(b)
+    errors = [f"no completed events found for {n!r} (names must match the source spelling)" for n, f in ((a, fa), (b, fb))
+              if f["matches"] == 0]
+    tally = {a: 0, b: 0, "draw": 0}
+    for e in h2h:
+        if e.home_score is None:
+            continue
+        win = e.home if e.home_score > e.away_score else (e.away if e.away_score > e.home_score else "draw")
+        tally[win if win in tally else "draw"] += 1
+    srcs = {e.source_id for e in h2h} | {r["source"] for r in fa["events"] + fb["events"]}
+    return _env({"head_to_head": {"count": len(h2h), "tally": tally, "events": [_event_row(e) for e in h2h[:20]]},
+                 "form": [fa, fb], "note": "Form counts results only; it is not a rating and has no confidence score."},
+                _src(session, srcs), errors)
+
+
+def sport_event_detail(session: Session, event_id: str) -> dict:
+    """get_sport_event plus period scores, team/athlete stats and the latest odds snapshot per bookmaker."""
+    from quant90.storage.db import SportEventPeriod, SportEventPrice, SportEventStat
+    env = get_sport_event(session, event_id)
+    if env.get("data") is None:
+        return env
+    periods = [{"period": p.period, "home": p.home, "away": p.away, "source": p.source_id} for p in session.execute(
+        select(SportEventPeriod).where(SportEventPeriod.event_id == event_id).order_by(SportEventPeriod.seq)).scalars()]
+    stats = [{"entity": x.entity, "side": x.side, "stat": x.stat, "value": x.value, "source": x.source_id}
+             for x in session.execute(select(SportEventStat).where(SportEventStat.event_id == event_id)).scalars()]
+    px = pd.DataFrame([{"bookmaker": p.bookmaker, "market": p.market, "selection": p.selection, "line": p.line,
+                        "odds": p.odds_decimal, "captured_at": p.captured_at} for p in session.execute(
+        select(SportEventPrice).where(SportEventPrice.event_id == event_id)).scalars()])
+    odds = None
+    if not px.empty:
+        latest = px.sort_values("captured_at").groupby(["bookmaker", "market", "selection"], dropna=False).tail(1)
+        h2h = latest[latest.market == "h2h"].pivot_table(index="bookmaker", columns="selection", values="odds")
+        best = h2h.max().to_dict() if not h2h.empty else {}
+        fair = None
+        if not h2h.empty and h2h.dropna().shape[0]:
+            med = h2h.dropna().median()
+            p = devig(med.to_list(), "power")
+            fair = {k: round(float(v), 4) for k, v in zip(med.index, p)} | {"method": "power de-vig of median bookmaker price"}
+        odds = {"snapshots": int(px.captured_at.nunique()), "bookmakers": int(px.bookmaker.nunique()),
+                "first_capture": px.captured_at.min().isoformat(), "last_capture": px.captured_at.max().isoformat(),
+                "best_price": best, "overround_median": float(overround(h2h.dropna().median().to_list())) if fair else None,
+                "fair_probs": fair, "latest": latest.astype({"captured_at": str}).to_dict("records")[:200]}
+    env["data"].update({"periods": periods, "stats": stats, "odds_snapshots": odds})
+    return env
+
+
+SPORT_MODELS = {"nfl_epa": "NFL: Elo + rolling EPA/play vs closing moneyline",
+                "tennis_surface": "Tennis: surface Elo + serve/return vs overall Elo (charted matches)",
+                "nfl_elo": "NFL: Elo vs closing moneyline", "nba_elo": "NBA: Elo vs FiveThirtyEight (1946-2015)",
+                "mlb_elo": "MLB: Elo calibration (2000-2025)"}
+
+
+def run_sport_model(session: Session, name: str) -> dict:
+    """Walk-forward evaluation of a sport-specific model with log loss, Brier, ECE and bootstrap CIs."""
+    from quant90.backtest.multisport_eval import evaluate_sport
+    from quant90.models.sport_models import evaluate_nfl_epa, evaluate_tennis
+    fns = {"nfl_epa": lambda: evaluate_nfl_epa(session), "tennis_surface": lambda: evaluate_tennis(session),
+           "nfl_elo": lambda: evaluate_sport(session, "american_football", "NFL", "2015"),
+           "nba_elo": lambda: evaluate_sport(session, "basketball", "NBA", "1990"),
+           "mlb_elo": lambda: evaluate_sport(session, "baseball", "MLB", "2010")}
+    if name not in fns:
+        return _env(None, errors=[f"unknown model {name!r}; choose from {sorted(fns)}"])
+    res = fns[name]()
+    if "calibration" in str(res):
+        for m in res.get("models", {}).values():
+            m.pop("calibration", None)
+    return _env(res | {"uncertainty": "Differences are mean per-event log-loss gaps with 95% bootstrap intervals "
+                                      "clustered by date. An interval that includes 0 means no demonstrated difference."},
+                errors=[res["error"]] if "error" in res else [])
+
+
+def daily_report(session: Session, day: str | None = None) -> dict:
+    """Multi-sport daily briefing built only from stored data: today's events, upcoming week, recent results,
+    provider freshness, open data issues and what is not covered."""
+    from quant90.reporting.monitor import issue_counts, provider_status
+    from quant90.storage.db import SportEvent
+    d = date.fromisoformat(day) if day else date.today()
+    today = session.execute(select(SportEvent.sport, SportEvent.status, func.count()).where(SportEvent.event_date == d)
+                            .group_by(SportEvent.sport, SportEvent.status)).all()
+    week = session.execute(select(SportEvent.sport, SportEvent.competition, func.count())
+                           .where(SportEvent.status == "scheduled", SportEvent.event_date.between(d, d + timedelta(days=7)))
+                           .group_by(SportEvent.sport, SportEvent.competition)).all()
+    recent = [_event_row(e) for e in session.execute(
+        select(SportEvent).where(SportEvent.status == "completed",
+                                 SportEvent.event_date.between(d - timedelta(days=2), d))
+        .order_by(SportEvent.event_date.desc()).limit(60)).scalars()]
+    prov = provider_status(session)
+    stale = [p for p in prov if p["state"].startswith(("stale", "failing")) or "failures" in p["state"]]
+    return _env({"date": d.isoformat(),
+                 "today": [{"sport": a, "status": b, "events": n} for a, b, n in today],
+                 "next_7_days": [{"sport": a, "competition": b, "scheduled": n} for a, b, n in week],
+                 "results_last_48h": recent,
+                 "providers_needing_attention": stale, "issue_counts": issue_counts(session),
+                 "not_covered": NOT_COVERED,
+                 "standing_findings": "In every backtest so far the closing market beat our models (football, NFL); "
+                                      "538 beat our NBA Elo. No model output here is a betting recommendation.",
+                 "data_mode": "scheduled polling; no live data"},
+                _src(session, {r["source"] for r in recent}))

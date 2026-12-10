@@ -6,8 +6,9 @@ from pathlib import Path
 import pytest
 
 DB = os.environ.get("QUANT90_DASHBOARD_DB")
-PAGES = ["Multi-sport terminal", "Provider monitor", "Match center", "Teams & H2H", "Odds movements", "Probability comparison", "Model performance",
-         "Strategy lab", "Historical replay", "Data coverage & source health", "Prediction history"]
+PAGES = ["Global Event Center", "Scores & Fixtures", "Event Intelligence", "Market Analysis", "Statistical Research",
+         "Research Laboratory", "Automation Control Center", "Coverage Matrix", "Match center", "Teams & H2H",
+         "Probability comparison", "Model performance", "Historical replay", "Football coverage detail", "Prediction history"]
 
 
 @pytest.mark.skipif(not DB, reason="needs a populated database")
@@ -18,6 +19,6 @@ def test_page_renders(page, monkeypatch):
     at = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "dashboard" / "app.py"), default_timeout=180)
     at.run()
     at.sidebar.radio[0].set_value(page).run()
-    if page in ("Probability comparison", "Prediction history"):
+    if page in ("Probability comparison", "Prediction history", "Statistical Research"):
         at.button[0].click().run()
     assert not at.exception
