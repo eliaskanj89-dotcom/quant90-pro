@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "quant90": {
+      "command": "quant90",
+      "args": ["mcp"],
+      "env": {"QUANT90_DB_URL": "sqlite:///data/quant90.sqlite"}
+    }
+  }
+}

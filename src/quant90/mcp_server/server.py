@@ -1,0 +1,126 @@
+"""QUANT90 MCP server (stdio). Read-only research tools over the local database.
+
+Every tool returns an envelope: data, sources, validation and errors. Claude must quote these
+outputs rather than invent statistics. There are no tools that place bets or touch money.
+
+Register with Claude Code:
+    claude mcp add quant90 -- quant90 mcp
+"""
+from __future__ import annotations
+
+from mcp.server.mcpserver import MCPServer
+
+from quant90.mcp_server import tools as T
+from quant90.storage.db import get_engine, init_db, session_factory
+
+INSTRUCTIONS = (
+    "QUANT90 research database (historical football data; research and paper-testing only). "
+    "Answer using tool outputs only. Quote the source and freshness that each envelope reports. "
+    "If a tool returns an error or 'missing', say so; do not estimate the missing value. "
+    "No live data is connected. Betting splits are missing for every competition. "
+    "Model probabilities are estimates and were less accurate than the Pinnacle closing line in backtests."
+)
+
+server = MCPServer(name="quant90", instructions=INSTRUCTIONS, version="0.1.0")
+_Session = None
+
+
+def _s():
+    global _Session
+    if _Session is None:
+        engine = get_engine()
+        init_db(engine)
+        _Session = session_factory(engine)
+    return _Session()
+
+
+def _call(fn, *args, **kwargs) -> dict:
+    with _s() as s:
+        return fn(s, *args, **kwargs)
+
+
+@server.tool()
+def search_teams(query: str) -> dict:
+    """Find teams by name (aliases such as 'Manchester City' -> 'Man City' are applied)."""
+    return _call(T.search_teams, query)
+
+
+@server.tool()
+def get_fixtures(competition: str | None = None, season: str | None = None, team: str | None = None,
+                 date_from: str | None = None, date_to: str | None = None, limit: int = 50) -> dict:
+    """List historical fixtures. competition: E0, SP1, D1, I1, F1 or UCL. season like '2023/24'. Dates ISO."""
+    return _call(T.get_fixtures, competition, season, team, date_from, date_to, limit)
+
+
+@server.tool()
+def get_match(fixture_id: str) -> dict:
+    """One match: result, team stats, line-ups, de-vigged 1X2 prices, stored predictions, splits status."""
+    return _call(T.get_match, fixture_id)
+
+
+@server.tool()
+def get_h2h(team_a: str, team_b: str, limit: int = 20) -> dict:
+    """Head-to-head results between two teams (most recent first)."""
+    return _call(T.get_h2h, team_a, team_b, limit)
+
+
+@server.tool()
+def get_team_stats(team: str, competition: str | None = None, season: str | None = None) -> dict:
+    """Per-season record, points, goals and shot statistics for a team, plus last-10 form."""
+    return _call(T.get_team_stats, team, competition, season)
+
+
+@server.tool()
+def get_player_lineups(fixture_id: str) -> dict:
+    """Confirmed line-ups for a fixture where StatsBomb open data has them."""
+    return _call(T.get_player_lineups, fixture_id)
+
+
+@server.tool()
+def get_market_observations(fixture_id: str, market_key: str | None = None) -> dict:
+    """Stored bookmaker prices for a fixture with overround and fair (de-vigged) probabilities."""
+    return _call(T.get_market_observations, fixture_id, market_key)
+
+
+@server.tool()
+def run_model(home: str, away: str, competition: str, as_of: str | None = None, model: str = "dixon_coles") -> dict:
+    """Fit Dixon-Coles or Poisson on matches before as_of (ISO date) and return 1X2, O/U 2.5 and BTTS estimates."""
+    return _call(T.run_model, home, away, competition, as_of, model)
+
+
+@server.tool()
+def evaluate_hypothesis(name: str) -> dict:
+    """Run a predefined test: market_vs_models, favourite_longshot or home_advantage_by_season."""
+    return _call(T.evaluate_hypothesis, name)
+
+
+@server.tool()
+def generate_report(run_id: str | None = None) -> dict:
+    """Markdown report of a stored backtest run (latest if no id)."""
+    return _call(T.generate_report, run_id)
+
+
+@server.tool()
+def get_coverage(competition: str | None = None, detail: bool = False) -> dict:
+    """Data coverage per competition (or per season with detail=true), historical vs live."""
+    return _call(T.get_coverage, competition, detail)
+
+
+@server.tool()
+def check_source_health(check_network: bool = False) -> dict:
+    """Status, licence, last ingest and freshness of every data source."""
+    return _call(T.check_source_health, check_network)
+
+
+@server.tool()
+def get_prediction_history(fixture_id: str | None = None, model_id: str | None = None, limit: int = 100) -> dict:
+    """Entries from the append-only, hash-chained prediction ledger."""
+    return _call(T.get_prediction_history, fixture_id, model_id, limit)
+
+
+def main() -> None:
+    server.run("stdio")
+
+
+if __name__ == "__main__":
+    main()
