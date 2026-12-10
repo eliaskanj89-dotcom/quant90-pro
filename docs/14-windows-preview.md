@@ -40,11 +40,10 @@ Open `data\demo_credentials.txt` (created by setup). It lists three accounts: `d
 - Admin account: the admin workspace at `/admin`.
 
 ## What to try
-- `/events` or Today in the member area: pick a day, for example 24 May 2026 for football, then open a match.
-- A match page: Summary, Form, Head to head; Market and Forecast with the VIP login.
-- `/model-record`: how our models compare with the bookmakers, including that the market is better.
-- `/track-record`: the demo record, labelled DEMO.
-- `/admin`: entries, approvals, customers, pricing, provider health.
+- `/` the homepage, then `/plays` (Today's plays, with filters), `/parlays`, `/results` (periods, breakdowns, CSV, archive search), `/membership`, `/account`.
+- Log in as free and as VIP to see locked and unlocked plays. Demo entries are labelled DEMO.
+- `/admin`: publication queue and lifecycle, data-rights badges, manual-review and dispute queues, settlement corrections, customers, pricing.
+- Admin only: `/events`, `/model-record`, `/forecast-archive` (research tools kept out of the customer site).
 
 ## Notes
 - The preview needs the Football-Data.co.uk site to be reachable from your PC. It is not reachable from my cloud session, which is why I generated the screenshots from a database built earlier.

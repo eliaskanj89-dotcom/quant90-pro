@@ -19,7 +19,11 @@ export function App() {
       <ScrollTop />
       <Routes>
         <Route element={<SiteLayout />}>
-          <Route index element={<Site.TodayPage />} />
+          <Route index element={<Site.HomePage />} />
+          <Route path="plays" element={<Site.PlaysPage />} />
+          <Route path="about" element={<Site.AboutPage />} />
+          <Route path="methodology" element={<Site.MethodologyPage />} />
+          <Route path="contact" element={<Site.ContactPage />} />
           <Route path="parlays" element={<Site.ParlaysPage />} />
           <Route path="results" element={<Site.ResultsPage />} />
           <Route path="membership" element={<Site.MembershipPage />} />
@@ -28,7 +32,7 @@ export function App() {
           <Route path="register" element={<Site.AccountRoute mode="register" />} />
           <Route path="plays/:id" element={<PickPage />} />
           <Route path="how-we-count" element={<Site.HowWeCount />} />
-          <Route path="faq" element={<Pub.Faq />} />
+          <Route path="faq" element={<Site.FaqPage />} />
           <Route path="terms" element={<Pub.Terms />} />
           <Route path="privacy" element={<Pub.Privacy />} />
           <Route path="responsible-gambling" element={<Pub.ResponsibleGambling />} />

@@ -185,14 +185,15 @@ def export_csv(user: AppUser | None = Depends(optional_user), session: Session =
 
 @router.get("/picks")
 def picks(kind: str | None = None, sport: str | None = None, competition: str | None = None, date_from: date | None = None,
-          date_to: date | None = None, settled: bool | None = None, scope: str | None = None, search: str | None = Query(None, alias="q"), status: str | None = None, limit: int = Query(100, le=300), offset: int = 0,
+          date_to: date | None = None, settled: bool | None = None, scope: str | None = None, search: str | None = Query(None, alias="q"), status: str | None = None, tier: str | None = None, limit: int = Query(100, le=300), offset: int = 0,
           user: AppUser | None = Depends(optional_user), session: Session = Depends(get_session)):
     _tick(session)
     vip = has_vip(session, user)
     q = select(PublishedPick)
     if not DEMO():
         q = q.where(PublishedPick.is_demo.is_(False))
-    for col, val in ((PublishedPick.kind, kind), (PublishedPick.sport, sport), (PublishedPick.competition, competition)):
+    for col, val in ((PublishedPick.kind, kind), (PublishedPick.sport, sport), (PublishedPick.competition, competition),
+                     (PublishedPick.tier, tier)):
         if val:
             q = q.where(col == val)
     if date_from:
@@ -235,6 +236,6 @@ def pick_detail(pick_id: str, user: AppUser | None = Depends(optional_user), ses
 
 @router.get("/results")
 def results(sport: str | None = None, competition: str | None = None, date_from: date | None = None, date_to: date | None = None,
-            status: str | None = None, search: str | None = Query(None, alias="q"), limit: int = Query(100, le=300),
+            status: str | None = None, search: str | None = Query(None, alias="q"), tier: str | None = None, limit: int = Query(100, le=300),
             user: AppUser | None = Depends(optional_user), session: Session = Depends(get_session)):
-    return picks(None, sport, competition, date_from, date_to, True, None, search, status, limit, 0, user, session)
+    return picks(None, sport, competition, date_from, date_to, True, None, search, status, tier, limit, 0, user, session)

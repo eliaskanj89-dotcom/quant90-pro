@@ -23,7 +23,7 @@ function DemoBanner() {
   return <div className="border-b border-warn/50 bg-warn/10 px-4 py-1.5 text-center text-xs font-medium text-warn">DEMO DATA: members, selections and results shown here are illustrative, not real selections and not a track record.</div>;
 }
 
-const siteNav = [["/", "Today's plays", CalendarDays, true], ["/parlays", "Parlays", Layers], ["/results", "Results", Trophy], ["/membership", "Membership", BadgeDollarSign], ["/account", "Account", CircleUser]] as const;
+const siteNav: readonly (readonly [string, string, typeof CalendarDays, boolean?])[] = [["/plays", "Today's plays", CalendarDays], ["/parlays", "Parlays", Layers], ["/results", "Results", Trophy], ["/membership", "Membership", BadgeDollarSign], ["/account", "Account", CircleUser]];
 
 export function SiteLayout() {
   const { me, config } = useSession();
@@ -45,7 +45,7 @@ export function SiteLayout() {
       <footer className="border-t border-line bg-surface px-4 py-6 text-xs text-muted">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-2">
           <p>18+ only. Information, not advice. Results are hypothetical and never guaranteed. We do not take bets.</p>
-          <nav className="flex flex-wrap gap-x-4 gap-y-1" aria-label="Legal">{[["/how-we-count", "How we count"], ["/faq", "FAQ"], ["/terms", "Terms"], ["/privacy", "Privacy"], ["/responsible-gambling", "Responsible gambling"]].map(([to, t]) => <Link key={to} className="hover:text-ink" to={to}>{t}</Link>)}</nav>
+          <nav className="flex flex-wrap gap-x-4 gap-y-1" aria-label="Legal">{[["/about", "About"], ["/methodology", "Methodology"], ["/how-we-count", "How we count"], ["/faq", "FAQ"], ["/contact", "Contact"], ["/terms", "Terms"], ["/privacy", "Privacy"], ["/responsible-gambling", "Responsible gambling"]].map(([to, t]) => <Link key={to} className="hover:text-ink" to={to}>{t}</Link>)}</nav>
         </div>
         {config?.helpline && <p className="mx-auto mt-2 max-w-5xl">{config.helpline}</p>}
       </footer>
