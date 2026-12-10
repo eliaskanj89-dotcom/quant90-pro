@@ -105,3 +105,16 @@ def test_ingest_idempotent_and_reconciles(session, tmp_path):
     assert session.query(SportEventLine).filter_by(market="total", selection="over", phase="closing").one().line == 44.5  # first value kept
     assert issue_counts(session)["result_changed"] == 1
     assert {p["source"]: p["state"] for p in provider_status(session)}["nflverse"] == "never_synced"
+
+
+def test_generic_elo_is_pre_game():
+    import pandas as pd
+
+    from quant90.backtest.multisport_eval import elo_pre
+    df = pd.DataFrame({"season": ["2020"] * 3, "home": ["A", "B", "A"], "away": ["B", "A", "B"],
+                       "hs": [30, 10, 20], "as_": [10, 20, 21], "neutral": [False] * 3})
+    a = elo_pre(df, k=20, home=50, regress=0.3)
+    df2 = df.copy()
+    df2.loc[2, ["hs", "as_"]] = [50, 0]
+    assert (elo_pre(df2, k=20, home=50, regress=0.3) == a).all()  # last result cannot affect any pre-game value
+    assert a[0] == 50  # equal ratings, home advantage only

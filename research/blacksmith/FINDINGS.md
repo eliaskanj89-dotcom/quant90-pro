@@ -59,3 +59,17 @@ The central "fade the public / follow the bookies' bait" method depends on betti
 1. A licensed splits feed with history, such as a Sportradar Betting Insights quote, or his own published splits screenshots with timestamps.
 2. His full bet ledger: date, time placed, price, stake, market and result.
 3. Lineup and availability history from a paid provider, for the player-absence claim.
+
+## Update 2026-12-10: H12 (claim C15, star-player absences)
+
+Pre-registered in PREREGISTRATION.md (addendum H12) before running. Data: StatsBomb open-data
+line-ups and xG for the complete 2015/16 top-5 league seasons, Pinnacle closing 1X2 prices.
+
+| Group | Team-matches | Flat-stake ROI backing the team | 95% CI | Points minus market-expected | 95% CI |
+|---|---|---|---|---|---|
+| Top-xG player did not start | 718 | −3.0% | −17.3% to +12.3% | −0.02 | −0.10 to +0.06 |
+| Top-xG player started | 1,702 | −5.1% | −11.0% to +0.9% | +0.00 | −0.04 to +0.04 |
+
+**Verdict: not supported.** Teams missing their main attacking player performed in line with the
+market's expectation. There is no sign the market over-reacted. The test covers one season, so
+the CI is wide, and "did not start" includes rotation as well as injury.

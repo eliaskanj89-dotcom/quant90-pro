@@ -28,3 +28,22 @@ Every predictive comparison reports: league base rates, an Elo model (K = 20, ho
 
 ## What would count as failure
 Failed and null results are reported in full in `results/` and the findings report. No hypothesis is dropped after seeing its result.
+
+## Addendum H12 (written 2026-12-10, before running the test)
+
+**Claim C15:** a missing star player changes performance only marginally, so markets overreact.
+
+**Data:** StatsBomb open data line-ups and shot xG for the complete 2015/16 seasons of the
+Premier League, La Liga, Bundesliga, Serie A and Ligue 1, joined to Football-Data.co.uk Pinnacle
+closing 1X2 prices.
+
+**Definition:** for each team and match, the "star" is the player with the highest cumulative
+StatsBomb xG in that team's earlier league matches of the season (requires at least 8 earlier
+matches; no information from the match itself or later). "Star absent" = the star is not in
+that match's starting XI.
+
+**Test:** if markets overreact, backing the team whose star is absent at Pinnacle closing win
+odds has positive expected return, and its points exceed the market-implied expected points.
+Outcome measures: flat-stake ROI with 95% cluster-bootstrap CI (clusters = match dates) and mean
+(actual points − market-expected points). Supported only if the ROI CI lies above zero.
+Single test, no parameter search.
