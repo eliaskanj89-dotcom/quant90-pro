@@ -220,6 +220,7 @@ class ClubEloRatings(GitHubFileSource):
                       terms_status="approved", url="http://api.clubelo.com", live_capable=False,
                       notes="Daily Elo rating of every European club and its fixtures list with ClubElo win probabilities.",
                       latency="delayed", min_interval_minutes=1440)
+    timeout, retries = 45, 2  # the API is slow at times; fail fast rather than hold the whole collector
 
     def file_list(self) -> dict[str, str]:
         return {"fixtures.csv": "http://api.clubelo.com/Fixtures", f"ratings_{date.today():%Y-%m-%d}.csv":

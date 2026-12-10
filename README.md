@@ -1,6 +1,6 @@
-# QUANT90 PRO
+# QUANT90 GLOBAL (formerly QUANT90 PRO)
 
-Football probability research and paper-testing platform.
+Multi-sport probability research and paper-testing platform.
 
 > **Research and paper-testing only.** QUANT90 does not connect to bookmaker accounts, place
 > wagers, handle deposits or move money. Nothing it produces is a promise of profit. Model output
@@ -17,15 +17,17 @@ MVP under construction. See [CHANGELOG.md](CHANGELOG.md) for what is implemented
 | Historical ingest: Football-Data.co.uk, openfootball UCL, StatsBomb open data | implemented, tested |
 | Coverage matrix and source health | implemented, tested |
 | Baseline models + walk-forward backtest vs Pinnacle | implemented, tested. **The market beats every baseline.** |
-| MCP server for Claude (13 read-only tools) | implemented, tested over stdio |
-| Streamlit dashboard (9 pages, historical replay labelled NOT LIVE) | implemented, render-tested |
+| MCP server for Claude (23 read-only tools) | implemented, tested |
+| Streamlit dashboard (15 pages incl. Global Event Center, Automation Control Center, Coverage Matrix) | implemented, render-tested |
 | Blacksmith claims lab (`research/blacksmith`) | moved in, tests pass |
 | StatsBomb events: shots and xG per team and player (2,187 matches) | implemented, tested |
 | Stacked models: calibrated Dixon–Coles, independent ensemble, market blend | implemented; market still more accurate |
 | Multi-sport layer: NFL (incl. current season and lines), F1, MLB, NBA history, international football | implemented, tested |
 | `sync` (with retries, isolation, optional loop), result reconciliation log, provider monitor | implemented, tested |
 | Dashboard: multi-sport terminal and provider monitor pages | implemented, render-tested |
-| Live data | **none active**. Paid providers need owner approval. |
+| GLOBAL sources: 2026/27 top-5 fixtures, tennis charting, NFL EPA (tested here); ClubElo, Football-Data current, Jolpica F1, Cricsheet, Lichess, The Odds API (run on GitHub Actions) | see docs/10 |
+| Scheduled collector (`quant90 collect`, GitHub Actions every 6 h) | implemented, running |
+| Live data | **none**. Everything is historical, delayed or a dated snapshot. |
 | Betting splits | schema and interface only; every value is explicitly `missing` |
 
 ## Quick start

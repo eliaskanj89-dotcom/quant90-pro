@@ -58,6 +58,8 @@ class GitHubFileSource(Adapter):
     """Base: a set of files with a manifest (file, url, sha256, bytes, retrieved_at)."""
     files: dict[str, str] = {}  # local name -> url
     skip_missing = False  # True: a 404 for one file (not published yet) is recorded and skipped
+    timeout = 120  # seconds per request
+    retries = RETRIES
 
     def __init__(self, root: Path):
         self.dir = Path(root) / "raw" / self.meta.id
@@ -78,7 +80,7 @@ class GitHubFileSource(Adapter):
         missing = []
         for name, url in self.file_list().items():
             try:
-                body = fetch(url)
+                body = fetch(url, timeout=self.timeout, retries=self.retries)
             except ProviderBlocked as exc:
                 if self.skip_missing and "404" in str(exc):
                     missing.append(name)

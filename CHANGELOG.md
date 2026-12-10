@@ -4,6 +4,24 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Added (QUANT90 GLOBAL)
+- Universal event schema: period scores, team/athlete statistics, athletes, append-only
+  multi-bookmaker price snapshots; statuses scheduled, result_pending, postponed, cancelled,
+  abandoned, incomplete; reschedules and status changes logged.
+- Sources: openfootball 2025/26-2026/27 top-5 fixtures, Tennis Match Charting Project, nflverse
+  team EPA, ClubElo, Football-Data current season, Jolpica F1, Cricsheet, Lichess broadcasts,
+  The Odds API free tier (key-gated, credit budget).
+- `quant90 collect` (per-source minimum interval, isolation, retries, `--loop`) and a GitHub
+  Actions schedule every 6 hours with cached state (`.github/workflows/collect.yml`).
+- Cross-source check openfootball vs Football-Data 2025/26: 1,751 matched, 0 score mismatches;
+  36 reviewed team aliases added.
+- Models: NFL Elo + EPA, tennis surface Elo + serve/return (docs/results/global-models-2026-12-10.md).
+- MCP: `events_on_date`, `upcoming_fixtures`, `compare_competitors`, `sport_event_detail`,
+  `run_sport_model`, `daily_report`.
+- Dashboard: Global Event Center, Event Intelligence, Statistical Research, Automation Control
+  Center, Coverage Matrix; Market Analysis shows Odds API snapshots when present.
+- Docs: 08 deployment design, 09 repository audit, 10 GLOBAL report.
+
 ### Added (round 2)
 - StatsBomb event ingestion: shots, shots on target, goals and StatsBomb xG per team and player
   for all 2,187 open-data matches (shoot-outs excluded); event files verified against git blob hashes.

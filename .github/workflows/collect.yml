@@ -66,6 +66,7 @@ jobs:
         run: |
           quant90 monitor > monitor.json || true
           python -c "import json; [print(p['source'], p['state'], p['last_success'], (p['last_error'] or '')[:200]) for p in json.load(open('monitor.json'))['providers']]" || true
+          python scripts/collector_counts.py data/collector.sqlite || true
       - name: Save collector state
         if: always()
         uses: actions/cache/save@v4
