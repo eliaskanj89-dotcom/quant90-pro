@@ -4,6 +4,9 @@ Run:  uvicorn quant90.api.app:create_app --factory --host 127.0.0.1 --port 8000
 """
 from __future__ import annotations
 
+import os
+import sys
+import threading
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -22,6 +25,16 @@ CSP = ("default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inlin
        "connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
 
 
+def _warm() -> None:
+    """Build the football rating table once in the background so the first forecast request is not slow."""
+    try:
+        from quant90.services import center
+        with deps.factory()() as s:
+            center._football_frame(s)
+    except Exception:  # noqa: BLE001 - warm-up is best effort; requests recompute on demand
+        pass
+
+
 def create_app() -> FastAPI:
     security._secret()  # fail at start-up, not on first login, if production is misconfigured
     app = FastAPI(title="QUANT90 API", version="1.0.0", docs_url=None if security.is_production() else "/api/docs",
@@ -29,6 +42,9 @@ def create_app() -> FastAPI:
     with deps.factory()() as s:
         seed_plans(s)
         s.commit()
+
+    if os.environ.get("QUANT90_NO_WARM") != "1" and "pytest" not in sys.modules:
+        threading.Thread(target=_warm, daemon=True, name="forecast-warmup").start()
 
     @app.middleware("http")
     async def headers(request: Request, call_next):

@@ -12,10 +12,11 @@ from quant90.api import security
 from quant90.api.deps import get_session, has_vip, optional_user
 from quant90.api.settings import HELPLINE_NOTE, get_setting
 from quant90.mcp_server import tools as T
+from quant90.services import center as C
 from quant90.services import publishing as P
 from quant90.services.tracker import pick_view, tracker
 from quant90.storage.commercial import Plan, PublishedPick
-from quant90.storage.db import SportEvent, SportEventPeriod, SportEventStat
+from quant90.storage.db import Competition, Fixture, SportEvent
 from quant90.storage.commercial import AppUser
 
 router = APIRouter(prefix="/api", tags=["content"], dependencies=[Depends(security.rate_limit("api", 240, 60))])
@@ -49,54 +50,76 @@ def config(session: Session = Depends(get_session)):
 
 @router.get("/filters")
 def filters(session: Session = Depends(get_session)):
-    lo, hi = date.today() - timedelta(days=14), date.today() + timedelta(days=30)
+    lo, hi = date.today() - timedelta(days=400), date.today() + timedelta(days=60)
     rows = session.execute(select(SportEvent.sport, SportEvent.competition).where(SportEvent.event_date.between(lo, hi))
                            .distinct().order_by(SportEvent.sport, SportEvent.competition)).all()
     out: dict[str, list[str]] = {}
     for s, c in rows:
         out.setdefault(s, []).append(c)
+    fb = [n for (n,) in session.execute(select(Competition.name).join(Fixture, Fixture.competition_id == Competition.id)
+                                        .where(Fixture.match_date.between(lo, hi)).distinct().order_by(Competition.name)).all()]
+    if fb:
+        out["football"] = sorted(set(out.get("football", [])) | set(fb))
     return {"sports": out}
+
+
+def _nearest_days(session: Session, d0: date) -> dict:
+    """Closest earlier and later dates that have any event, so an empty day is explained rather than blank."""
+    prev = [x for x in (session.scalar(select(func.max(SportEvent.event_date)).where(SportEvent.event_date < d0)),
+                        session.scalar(select(func.max(Fixture.match_date)).where(Fixture.match_date < d0, Fixture.is_demo.is_(False)))) if x]
+    nxt = [x for x in (session.scalar(select(func.min(SportEvent.event_date)).where(SportEvent.event_date > d0)),
+                       session.scalar(select(func.min(Fixture.match_date)).where(Fixture.match_date > d0, Fixture.is_demo.is_(False)))) if x]
+    return {"previous": max(prev).isoformat() if prev else None, "next": min(nxt).isoformat() if nxt else None}
 
 
 @router.get("/events")
 def events(day: date | None = None, date_to: date | None = None, sport: str | None = None, competition: str | None = None,
-           status: str | None = None, limit: int = Query(200, le=500), session: Session = Depends(get_session)):
+           status: str | None = None, limit: int = Query(400, le=800), session: Session = Depends(get_session)):
     """Scores and fixtures. Free for everyone; results are delayed or historical, never live."""
     d0 = day or date.today()
-    q = select(SportEvent).where(SportEvent.event_date.between(d0, date_to or d0))
-    for col, val in ((SportEvent.sport, sport), (SportEvent.competition, competition), (SportEvent.status, status)):
-        if val:
-            q = q.where(col == val)
-    rows = session.execute(q.order_by(SportEvent.sport, SportEvent.competition, SportEvent.start_local).limit(limit)).scalars().all()
-    return {"date": d0.isoformat(), "events": [event_dict(e) for e in rows], "count": len(rows),
+    rows = C.list_events(session, d0, date_to or d0, sport, competition, status, DEMO(), limit)
+    return {"date": d0.isoformat(), "events": rows, "count": len(rows), "nearest_days": _nearest_days(session, d0) if not rows else None,
             "data_mode": "Scheduled polling; scores are delayed or historical, never live."}
 
 
 @router.get("/events/{event_id}")
 def event_basic(event_id: str, session: Session = Depends(get_session)):
-    e = session.get(SportEvent, event_id)
-    if e is None:
+    """Facts only: result, team statistics, recent form and head-to-head. Free."""
+    ctx = C.public_context(session, event_id, DEMO())
+    if ctx is None:
         raise HTTPException(404, "event not found")
-    periods = [{"period": p.period, "home": p.home, "away": p.away} for p in session.execute(
-        select(SportEventPeriod).where(SportEventPeriod.event_id == event_id).order_by(SportEventPeriod.seq)).scalars()]
-    stats = [{"entity": s.entity, "side": s.side, "stat": s.stat, "value": s.value, "source": s.source_id} for s in
-             session.execute(select(SportEventStat).where(SportEventStat.event_id == event_id).limit(60)).scalars()]
-    return {"event": event_dict(e), "periods": periods, "stats": stats, "detail": e.detail,
-            "vip_analysis_available": True}
+    ctx["vip_analysis_available"] = True
+    return ctx
 
 
 @router.get("/events/{event_id}/analysis")
 def event_analysis(event_id: str, user: AppUser | None = Depends(optional_user), session: Session = Depends(get_session)):
-    """Detailed event analysis: lines, odds snapshots, forecasts and head-to-head. VIP only."""
+    """Historical market comparison and the forecast explanation. VIP only, enforced here."""
     if not has_vip(session, user):
         raise HTTPException(403 if user else 401, "VIP membership required")
-    env = T.sport_event_detail(session, event_id)
-    if env.get("data") is None:
+    ctx = C.vip_context(session, event_id, DEMO())
+    if ctx is None:
         raise HTTPException(404, "event not found")
-    d = env["data"]
-    comp = T.compare_competitors(session, d["home"], d["away"], d["sport"])["data"] if d.get("home") and d.get("away") else None
-    return {"detail": d, "head_to_head": comp, "sources": env["sources"], "generated_at": env["generated_at"],
-            "note": "Observed values (scores, prices, statistics) are separate from model estimates (third-party forecasts)."}
+    return ctx | {"note": "Observed prices are separate from model estimates. A model estimate is never a recommendation."}
+
+
+@router.get("/teams/{sport}/{name}")
+def team(sport: str, name: str, session: Session = Depends(get_session)):
+    prof = C.team_profile(session, sport, name, DEMO())
+    if prof is None:
+        raise HTTPException(404, "no results on file for this team")
+    return prof
+
+
+@router.get("/search")
+def search(q: str = Query("", max_length=60), session: Session = Depends(get_session)):
+    return {"teams": C.search_teams(session, q)}
+
+
+@router.get("/model-record")
+def model_record(session: Session = Depends(get_session)):
+    """The model-versus-market evaluation, negative results included. Public by design."""
+    return C.model_record(session)
 
 
 @router.get("/tracker")
