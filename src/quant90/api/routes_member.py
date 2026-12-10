@@ -129,15 +129,63 @@ def model_record(session: Session = Depends(get_session)):
     return C.model_record(session)
 
 
+def _filters(range: str | None, date_from: date | None, date_to: date | None, basis: str, sport, competition, tier, kind,
+             methodology) -> dict:
+    from quant90.services.tracker import range_for
+    start, end = (date_from, date_to)
+    if range and range != "custom":
+        if range not in ("today", "yesterday", "week", "last_week", "month", "last_month", "year", "all"):
+            raise HTTPException(422, "unknown range")
+        start, end = range_for(range)
+    if basis not in ("event", "published", "settled"):
+        raise HTTPException(422, "basis must be event, published or settled")
+    return {"start": start, "end": end, "basis": basis, "sport": sport, "competition": competition, "tier": tier, "kind": kind,
+            "methodology": methodology}
+
+
 @router.get("/tracker")
-def public_tracker(session: Session = Depends(get_session)):
+def public_tracker(range: str | None = None, date_from: date | None = None, date_to: date | None = None, basis: str = "event",
+                   sport: str | None = None, competition: str | None = None, tier: str | None = None, kind: str | None = None,
+                   methodology: str | None = None, session: Session = Depends(get_session)):
+    """Public performance record. Aggregates only: no restricted content. Settled figures never include pending plays."""
     _tick(session)
-    return tracker(session, include_demo=DEMO())
+    f = _filters(range, date_from, date_to, basis, sport, competition, tier, kind, methodology)
+    return tracker(session, include_demo=DEMO(), filters=f)
+
+
+def _csv_cell(v) -> str:
+    t = "" if v is None else str(v)
+    if t[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        t = "'" + t  # neutralise spreadsheet formula injection
+    return '"' + t.replace('"', '""') + '"'
+
+
+@router.get("/export.csv")
+def export_csv(user: AppUser | None = Depends(optional_user), session: Session = Depends(get_session)):
+    """Historical record export. Free viewers get free entries only; VIP and admins get everything they may read."""
+    from fastapi.responses import Response
+    vip = has_vip(session, user)
+    q = select(PublishedPick).order_by(PublishedPick.seq)
+    if not DEMO():
+        q = q.where(PublishedPick.is_demo.is_(False))
+    cols = ["seq", "published_at", "event_date", "sport", "competition", "type", "access", "event", "selection", "odds", "units",
+            "status", "net_units", "settled_at", "demo"]
+    lines = [",".join(cols)]
+    for p in session.execute(q).scalars():
+        if p.tier == "vip" and not vip:
+            continue
+        v = pick_view(session, p, detail=False)
+        st = v["settlement"]
+        lines.append(",".join(_csv_cell(x) for x in [p.seq, v["published_at"], v["event_date"], p.sport, p.competition, p.kind, p.tier,
+                                                     p.event_name, v["title"], v["odds"], v["units"], v["status"]["status"],
+                                                     st.get("net_units"), st.get("settled_at"), p.is_demo]))
+    return Response("\n".join(lines) + "\n", media_type="text/csv",
+                    headers={"Content-Disposition": "attachment; filename=quant90-record.csv"})
 
 
 @router.get("/picks")
 def picks(kind: str | None = None, sport: str | None = None, competition: str | None = None, date_from: date | None = None,
-          date_to: date | None = None, settled: bool | None = None, scope: str | None = None, limit: int = Query(100, le=300), offset: int = 0,
+          date_to: date | None = None, settled: bool | None = None, scope: str | None = None, search: str | None = Query(None, alias="q"), status: str | None = None, limit: int = Query(100, le=300), offset: int = 0,
           user: AppUser | None = Depends(optional_user), session: Session = Depends(get_session)):
     _tick(session)
     vip = has_vip(session, user)
@@ -161,6 +209,10 @@ def picks(kind: str | None = None, sport: str | None = None, competition: str | 
             v = pick_view(session, p, detail=True)
             if settled is not None and (v["settlement"]["outcome"] != "pending") != settled:
                 continue
+            if status and v["status"]["status"] != status:
+                continue
+            if search and search.lower() not in f"{v['event_name']} {v['title']} {p.competition}".lower():
+                continue
             if scope == "today":
                 d = datetime.now(timezone.utc).date()
                 if not (v["settlement"]["outcome"] == "pending" or v["event_date"] == d.isoformat()
@@ -183,7 +235,6 @@ def pick_detail(pick_id: str, user: AppUser | None = Depends(optional_user), ses
 
 @router.get("/results")
 def results(sport: str | None = None, competition: str | None = None, date_from: date | None = None, date_to: date | None = None,
-            limit: int = Query(100, le=300), user: AppUser | None = Depends(optional_user),
-            session: Session = Depends(get_session)):
-    r = picks(None, sport, competition, date_from, date_to, True, None, limit, 0, user, session)
-    return r
+            status: str | None = None, search: str | None = Query(None, alias="q"), limit: int = Query(100, le=300),
+            user: AppUser | None = Depends(optional_user), session: Session = Depends(get_session)):
+    return picks(None, sport, competition, date_from, date_to, True, None, search, status, limit, 0, user, session)

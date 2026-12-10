@@ -14,6 +14,7 @@ from quant90.api.settings import DEFAULTS, get_setting, set_setting
 from quant90.mcp_server import tools as T
 from quant90.reporting.monitor import issue_counts, open_issues, provider_status
 from quant90.services import publishing as P
+from quant90.services import rights
 from quant90.services.tracker import pick_view, tracker
 from quant90.storage.commercial import (AppUser, AuditLog, NotificationOutbox, Plan, PublishedPick, ResearchEntry,
                                         Subscription)
@@ -90,6 +91,7 @@ class EntryIn(BaseModel):
     market: str | None = None
     selection: str | None = None
     line: float | None = None
+    model_version: str | None = None
     units: float = Field(1.0, gt=0, le=100)
     observed_odds: float | None = None
     odds_source: str | None = None
@@ -106,12 +108,19 @@ class EntryIn(BaseModel):
     validation_note: str | None = None
 
 
-def _entry_out(e: ResearchEntry) -> dict:
+def _entry_out(e: ResearchEntry, session: Session | None = None) -> dict:
     d = {c.name: getattr(e, c.name) for c in e.__table__.columns}
     for k, v in list(d.items()):
         if isinstance(v, datetime):
             d[k] = v.isoformat()
-    d["problems"] = P.compliance_problems(e)
+    d["problems"] = P.compliance_problems(e, session)
+    if session is not None:
+        d["lifecycle"] = P.lifecycle_of(session, e)
+        d["rights"] = [{"source": sid, "status": rights.rights_for(sid).status} for sid in
+                       dict.fromkeys([(session.get(SportEvent, e.event_id).source_id if e.event_id and session.get(SportEvent, e.event_id) else None)]
+                                     + list(e.sources or [])) if sid]
+        d["validation_status"] = "documented estimate" if e.model_prob is not None and (e.validation_note or "").strip() else \
+            ("estimate without validation note" if e.model_prob is not None else "no model estimate")
     return d
 
 
@@ -120,7 +129,7 @@ def list_entries(status: str | None = None, session: Session = Depends(get_sessi
     q = select(ResearchEntry).order_by(ResearchEntry.updated_at.desc()).limit(300)
     if status:
         q = q.where(ResearchEntry.status == status)
-    return {"entries": [_entry_out(e) for e in session.execute(q).scalars()]}
+    return {"entries": [_entry_out(e, session) for e in session.execute(q).scalars()]}
 
 
 @router.post("/entries", status_code=201)
@@ -134,13 +143,13 @@ def create_entry(body: EntryIn, request: Request, admin: AppUser = Depends(requi
     session.flush()
     P.audit(session, admin.id, "entry.create", "research_entry", e.id, None, security.client_ip(request))
     session.commit()
-    return _entry_out(e)
+    return _entry_out(e, session)
 
 
 @router.put("/entries/{entry_id}")
 def edit_entry(entry_id: str, body: EntryIn, admin: AppUser = Depends(require_admin), session: Session = Depends(get_session)):
     e = _commit(session, P.update_entry, session, entry_id, admin, body.model_dump())
-    return _entry_out(e)
+    return _entry_out(e, session)
 
 
 @router.get("/entries/{entry_id}/check")
@@ -148,7 +157,7 @@ def check_entry(entry_id: str, session: Session = Depends(get_session)):
     e = session.get(ResearchEntry, entry_id)
     if e is None:
         raise HTTPException(404, "not found")
-    return {"problems": P.compliance_problems(e), "ok": not P.compliance_problems(e)}
+    return {"problems": P.compliance_problems(e, session), "ok": not P.compliance_problems(e, session)}
 
 
 @router.delete("/entries/{entry_id}")
@@ -175,6 +184,8 @@ def entry_action(entry_id: str, action: str, body: ActionIn | None = None, admin
     body = body or ActionIn()
     if action == "submit":
         e = _commit(session, P.submit_for_review, session, entry_id, admin)
+    elif action in ("research_pending", "data_incomplete", "draft"):
+        e = _commit(session, P.set_state, session, entry_id, admin, action)
     elif action == "approve":
         e = _commit(session, P.approve, session, entry_id, admin)
     elif action == "reject":
@@ -188,7 +199,7 @@ def entry_action(entry_id: str, action: str, body: ActionIn | None = None, admin
         e = session.get(ResearchEntry, entry_id)
     else:
         raise HTTPException(404, "unknown action")
-    return _entry_out(e)
+    return _entry_out(e, session)
 
 
 # ------------------------------------------------------------------------------ published record
@@ -212,6 +223,11 @@ def correct(pick_id: str, body: CorrectIn, admin: AppUser = Depends(require_admi
 @router.get("/review-queue")
 def review_queue(session: Session = Depends(get_session)):
     return {"queue": P.review_queue(session)}
+
+
+@router.get("/disputes")
+def disputes(session: Session = Depends(get_session)):
+    return {"disputes": P.disputes(session)}
 
 
 @router.post("/settle")

@@ -81,6 +81,7 @@ class ResearchEntry(Base):
     prob_low: Mapped[float | None] = mapped_column(Float)
     prob_high: Mapped[float | None] = mapped_column(Float)
     model_name: Mapped[str | None] = mapped_column(String(60))
+    model_version: Mapped[str | None] = mapped_column(String(40))
     rationale: Mapped[str] = mapped_column(Text, default="")
     stats: Mapped[list | None] = mapped_column(JSON)  # [{label, value, source}] observed statistics
     sources: Mapped[list | None] = mapped_column(JSON)

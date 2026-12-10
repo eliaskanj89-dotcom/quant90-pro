@@ -27,12 +27,12 @@ def admin(s) -> AppUser:
 
 
 def event(s, hs=None, as_=None, status="scheduled", day=None, sport="football", comp="Premier League"):
-    if s.get(Source, "t") is None:
-        s.add(Source(id="t", name="t", kind="dataset", licence="x", terms_status="approved", url=None, live_capable=False))
+    if s.get(Source, "nflverse") is None:
+        s.add(Source(id="nflverse", name="nflverse", kind="dataset", licence="x", terms_status="approved", url=None, live_capable=False))
         s.flush()
     now = datetime.now(timezone.utc)
-    e = SportEvent(sport=sport, competition=comp, season="2026/27", event_date=day or date.today(), home="Home", away="Away",
-                   home_score=hs, away_score=as_, status=status, neutral=False, source_id="t", source_key=f"k{time.time_ns()}",
+    e = SportEvent(sport=sport, competition=comp, season="2026/27", event_date=day or date.today(), home=f"Home{time.time_ns()}", away="Away",
+                   home_score=hs, away_score=as_, status=status, neutral=False, source_id="nflverse", source_key=f"k{time.time_ns()}",
                    retrieved_at=now, updated_at=now)
     s.add(e)
     s.flush()

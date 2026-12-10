@@ -18,6 +18,7 @@ from datetime import date, datetime, timezone
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from quant90.services import rights
 from quant90.core.settlement import Result, profit, settle_1x2, settle_asian_handicap, settle_total
 from quant90.storage.commercial import (AuditLog, AppUser, NotificationOutbox, PickSettlement, PublishedPick,
                                         ResearchEntry)
@@ -27,7 +28,7 @@ from quant90.storage.db import SportEvent, SportEventLine
 BANNED = re.compile(r"\b(guarantee[sd]?|guaranteed|sure\s*(win|thing|bet)|risk[- ]?free|can'?t lose|cannot lose|"
                     r"lock(ed)?\s*(of the day|pick)?|free money|100\s*%\s*(win|certain)|fixed match)\b", re.I)
 MARKETS = {"h2h", "total", "spread", "parlay"}
-EDITABLE = {"draft", "in_review", "rejected"}
+EDITABLE = {"draft", "in_review", "rejected", "research_pending", "data_incomplete"}
 
 
 def now() -> datetime:
@@ -45,7 +46,7 @@ class PublishError(ValueError):
 
 
 # ------------------------------------------------------------------------------ validation
-def compliance_problems(e: ResearchEntry) -> list[str]:
+def compliance_problems(e: ResearchEntry, session: Session | None = None) -> list[str]:
     p: list[str] = []
     text = " ".join(filter(None, [e.title, e.rationale, e.validation_note]))
     if m := BANNED.search(text):
@@ -81,9 +82,27 @@ def compliance_problems(e: ResearchEntry) -> list[str]:
                     p.append(f"leg {i}: {k} is required")
         if len({l.get("event_id") for l in legs}) < len(legs):
             p.append("legs on the same event are correlated; publish them as one entry per event, not as a parlay")
+    if not e.is_demo:
+        p += rights_problems(e, session)
     if not e.is_demo and e.model_prob is not None and not (e.validation_note or "").strip():
         p.append("a validation note is required when a model estimate is shown (what out-of-sample evidence exists)")
     return p
+
+
+def rights_problems(e: ResearchEntry, session: Session | None) -> list[str]:
+    """Data-rights gate: every event a publication rests on must come from a source cleared for commercial output."""
+    ids = [e.event_id] + [l.get("event_id") for l in (e.legs or [])]
+    out = []
+    if session is not None:
+        for eid in dict.fromkeys(i for i in ids if i):
+            ev = session.get(SportEvent, eid)
+            if ev is not None and not rights.commercial_ok(ev.source_id):
+                r = rights.rights_for(ev.source_id)
+                out.append(f"data rights: event source '{ev.source_id}' is {r.status}; it cannot feed commercial output")
+    for src in e.sources or []:
+        if src in rights.REGISTRY and not rights.commercial_ok(src):
+            out.append(f"data rights: listed source '{src}' is {rights.rights_for(src).status}")
+    return out
 
 
 def combined_odds(legs: list[dict]) -> float:
@@ -94,6 +113,35 @@ def combined_odds(legs: list[dict]) -> float:
 
 
 # ------------------------------------------------------------------------------ workflow
+LIFECYCLE = ("draft", "research_pending", "data_incomplete", "in_review", "approved", "scheduled", "published", "rejected")
+PRE_REVIEW = {"draft", "research_pending", "data_incomplete", "rejected"}
+
+
+def lifecycle_of(session: Session, e: ResearchEntry) -> str:
+    """Full lifecycle label: stored workflow state before publication, then derived from the permanent record."""
+    if e.status != "published" or not e.published_pick_id:
+        return "awaiting_review" if e.status == "in_review" else e.status
+    pick = session.get(PublishedPick, e.published_pick_id)
+    st = pick_status(session, pick)["status"] if pick else "pending"
+    rows = session.execute(select(func.count()).select_from(PickSettlement).where(PickSettlement.pick_id == e.published_pick_id)).scalar()
+    if st == "disputed":
+        return "disputed"
+    if rows and rows > 1:
+        return "corrected"
+    return "settled" if rows else "pending_settlement"
+
+
+def set_state(session: Session, entry_id: str, actor: AppUser, state: str) -> ResearchEntry:
+    if state not in ("draft", "research_pending", "data_incomplete"):
+        raise PublishError("state must be draft, research_pending or data_incomplete")
+    e = _get(session, entry_id)
+    if e.status not in PRE_REVIEW:
+        raise PublishError(f"cannot change state of an entry in status {e.status}")
+    e.status, e.updated_at = state, now()
+    audit(session, actor.id, "entry.state", "research_entry", e.id, {"state": state})
+    return e
+
+
 def _get(session: Session, entry_id: str) -> ResearchEntry:
     e = session.get(ResearchEntry, entry_id)
     if e is None:
@@ -103,7 +151,7 @@ def _get(session: Session, entry_id: str) -> ResearchEntry:
 
 def submit_for_review(session: Session, entry_id: str, actor: AppUser) -> ResearchEntry:
     e = _get(session, entry_id)
-    if e.status not in ("draft", "rejected"):
+    if e.status not in PRE_REVIEW:
         raise PublishError(f"cannot submit an entry in status {e.status}")
     e.status, e.updated_at = "in_review", now()
     audit(session, actor.id, "entry.submit", "research_entry", e.id)
@@ -114,9 +162,9 @@ def approve(session: Session, entry_id: str, actor: AppUser) -> ResearchEntry:
     e = _get(session, entry_id)
     if actor.role != "admin":
         raise PublishError("only an administrator can approve")
-    if e.status not in ("in_review", "draft"):
+    if e.status not in ("in_review", "draft", "research_pending", "data_incomplete"):
         raise PublishError(f"cannot approve an entry in status {e.status}")
-    if problems := compliance_problems(e):
+    if problems := compliance_problems(e, session):
         raise PublishError("; ".join(problems))
     e.status, e.approved_by, e.approved_at, e.updated_at = "approved", actor.id, now(), now()
     audit(session, actor.id, "entry.approve", "research_entry", e.id, {"tier": e.tier})
@@ -167,7 +215,7 @@ def snapshot_of(e: ResearchEntry) -> dict:
             "event_id": e.event_id, "event_name": e.event_name, "start_time": e.start_time, "market": e.market,
             "selection": e.selection, "line": e.line, "units": float(e.units or 1.0), "observed_odds": e.observed_odds, "odds_source": e.odds_source,
             "odds_captured_at": e.odds_captured_at.isoformat() if e.odds_captured_at else None,
-            "model": {"name": e.model_name, "probability": e.model_prob, "interval": [e.prob_low, e.prob_high]}
+            "model": {"name": e.model_name, "version": e.model_version, "probability": e.model_prob, "interval": [e.prob_low, e.prob_high]}
             if e.model_prob is not None else None,
             "rationale": e.rationale, "stats": e.stats or [], "sources": e.sources or [], "legs": e.legs or [],
             "validation_note": e.validation_note, "is_demo": e.is_demo}
@@ -182,7 +230,7 @@ def publish(session: Session, entry_id: str, actor: AppUser | None, at: datetime
         raise PublishError("only an approved entry can be published")
     if e.approved_by is None:
         raise PublishError("missing approval")
-    if problems := compliance_problems(e):
+    if problems := compliance_problems(e, session):
         raise PublishError("; ".join(problems))
     at = at or now()
     last = session.execute(select(PublishedPick).order_by(PublishedPick.seq.desc()).limit(1)).scalar()
@@ -231,8 +279,25 @@ def verify_chain(session: Session) -> tuple[bool, int, int | None]:
 
 
 # ------------------------------------------------------------------------------ settlement
+RULES_VERSION = "2026-12-10.1"
+RULES = {"h2h": "Moneyline on the final score; football uses 90 minutes plus stoppage time (no extra time); two-way sports use the "
+                "final score including overtime; a tie in a two-way sport is a push.",
+         "total": "Over/under on combined final score with the same time basis; whole lines can push, quarter lines split in two halves.",
+         "spread": "Handicap applied to the chosen side on the final score; whole lines can push, quarter lines split in two halves."}
 NO_DRAW_SPORTS = {"american_football", "basketball", "baseball", "ice_hockey"}
 SUPPORTED_SETTLEMENT = {"h2h", "total", "spread"}
+
+
+def _conflicting_result(session: Session, ev: SportEvent) -> str | None:
+    """Another stored record of the same match (same sport, competition, date, teams) with a different score."""
+    others = session.execute(select(SportEvent).where(
+        SportEvent.id != ev.id, SportEvent.sport == ev.sport, SportEvent.competition == ev.competition,
+        SportEvent.event_date == ev.event_date, SportEvent.home == ev.home, SportEvent.away == ev.away,
+        SportEvent.status == "completed")).scalars().all()
+    for o in others:
+        if (o.home_score, o.away_score) != (ev.home_score, ev.away_score):
+            return f"conflicting final scores between sources {ev.source_id} and {o.source_id}"
+    return None
 
 
 def _event_result(session: Session, event_id: str | None, market: str, selection: str, line: float | None):
@@ -269,7 +334,12 @@ def _event_result(session: Session, event_id: str | None, market: str, selection
         if line is None or selection not in ("home", "away"):
             return "review", {"reason": "spread needs a line and a side"}
         r = settle_asian_handicap(h, a, selection, float(line))
-    return r, {"home_score": ev.home_score, "away_score": ev.away_score, "event_status": ev.status}
+    conflict = _conflicting_result(session, ev)
+    if conflict:
+        return "review", {"reason": conflict}
+    return r, {"home_score": ev.home_score, "away_score": ev.away_score, "event_status": ev.status,
+               "evidence": {"source_id": ev.source_id, "event_id": ev.id, "retrieved_at": ev.retrieved_at.isoformat() if ev.retrieved_at else None,
+                            "rules_version": RULES_VERSION, "rule": RULES.get(market, ""), "regulation_time_only": ev.sport == "football"}}
 
 
 def closing_odds(session: Session, event_id: str | None, market: str, selection: str) -> tuple[float | None, str | None]:
@@ -375,10 +445,31 @@ def pick_status(session: Session, pick: PublishedPick) -> dict:
     """Customer-facing status: settled outcome from the ledger, otherwise pending/postponed/partial/review."""
     st = current_settlement(session, pick.id)
     if st is not None:
+        if st.settled_by == "auto" and disputed_reason(session, pick, st):
+            return {"status": "disputed", "reasons": [disputed_reason(session, pick, st)]}
         return {"status": st.outcome, "reasons": []}
     ev = evaluate_pick(session, pick)
     return {"status": ev["state"], "reasons": ev["reasons"], "legs_final": ev["detail"].get("legs_final"),
             "legs_total": ev["detail"].get("legs_total")}
+
+
+def disputed_reason(session: Session, pick: PublishedPick, st: PickSettlement) -> str | None:
+    """An automatic settlement whose source result has since changed (official correction, restated score)."""
+    ev = evaluate_pick(session, pick)
+    if ev["state"] == "settled" and ev["result"].value != st.outcome:
+        return f"source result now implies '{ev['result'].value}' but the ledger holds '{st.outcome}'"
+    if ev["state"] == "review":
+        return "; ".join(ev["reasons"]) or "source data changed"
+    return None
+
+
+def disputes(session: Session) -> list[dict]:
+    out = []
+    for p in session.execute(select(PublishedPick).where(PublishedPick.id.in_(select(PickSettlement.pick_id)))).scalars():
+        st = current_settlement(session, p.id)
+        if st and st.settled_by == "auto" and (why := disputed_reason(session, p, st)):
+            out.append({"pick_id": p.id, "seq": p.seq, "event_name": p.event_name, "ledger_outcome": st.outcome, "reason": why})
+    return out
 
 
 def review_queue(session: Session) -> list[dict]:

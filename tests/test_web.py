@@ -64,13 +64,13 @@ def login(c, email, pw=PW):
 
 def add_event(home_score=None, away_score=None, status="scheduled", day=None):
     with db() as s:
-        if s.get(Source, "t") is None:
-            s.add(Source(id="t", name="t", kind="dataset", licence="x", terms_status="approved", url=None, live_capable=False))
+        if s.get(Source, "nflverse") is None:
+            s.add(Source(id="nflverse", name="nflverse", kind="dataset", licence="x", terms_status="approved", url=None, live_capable=False))
             s.flush()
         now = datetime.now(timezone.utc)
         e = SportEvent(sport="football", competition="Premier League", season="2026/27", event_date=day or date.today(),
-                       home="Home FC", away="Away FC", home_score=home_score, away_score=away_score, status=status,
-                       neutral=False, source_id="t", source_key=f"k{time.time_ns()}", retrieved_at=now, updated_at=now)
+                       home=f"Home FC {time.time_ns()}", away="Away FC", home_score=home_score, away_score=away_score, status=status,
+                       neutral=False, source_id="nflverse", source_key=f"k{time.time_ns()}", retrieved_at=now, updated_at=now)
         s.add(e)
         s.commit()
         return e.id
@@ -81,7 +81,7 @@ def entry_body(event_id, **kw):
          "event_name": "Home FC v Away FC", "market": "h2h", "selection": "home", "observed_odds": 2.1,
          "odds_source": "test book", "odds_captured_at": "2026-12-10T09:00:00Z", "model_name": "dc", "model_prob": 0.52,
          "prob_low": 0.45, "prob_high": 0.59, "rationale": "Strong home record over the last 20 matches.",
-         "sources": ["football_data_uk"], "tier": "vip",
+         "sources": ["nflverse"], "tier": "vip",
          "validation_note": "No out-of-sample validation yet; shown for research."}
     return b | kw
 
