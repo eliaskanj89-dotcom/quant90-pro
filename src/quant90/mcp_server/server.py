@@ -17,7 +17,7 @@ INSTRUCTIONS = (
     "QUANT90 research database (historical football data; research and paper-testing only). "
     "Answer using tool outputs only. Quote the source and freshness that each envelope reports. "
     "If a tool returns an error or 'missing', say so; do not estimate the missing value. "
-    "No live data is connected. Betting splits are missing for every competition. "
+    "No live data is connected; scheduled events are refreshed files, not live. Betting splits are missing everywhere. "
     "Model probabilities are estimates and were less accurate than the Pinnacle closing line in backtests."
 )
 
@@ -90,7 +90,8 @@ def run_model(home: str, away: str, competition: str, as_of: str | None = None, 
 
 @server.tool()
 def evaluate_hypothesis(name: str) -> dict:
-    """Run a predefined test: market_vs_models, favourite_longshot or home_advantage_by_season."""
+    """Run a predefined test: market_vs_models, favourite_longshot, home_advantage_by_season,
+    nfl_elo_vs_closing_line, nba_elo_vs_538 or mlb_elo_calibration."""
     return _call(T.evaluate_hypothesis, name)
 
 
@@ -116,6 +117,33 @@ def check_source_health(check_network: bool = False) -> dict:
 def get_prediction_history(fixture_id: str | None = None, model_id: str | None = None, limit: int = 100) -> dict:
     """Entries from the append-only, hash-chained prediction ledger."""
     return _call(T.get_prediction_history, fixture_id, model_id, limit)
+
+
+@server.tool()
+def sports_overview() -> dict:
+    """Which sports, competitions and date ranges are stored, per source, and what is not covered."""
+    return _call(T.sports_overview)
+
+
+@server.tool()
+def get_sport_events(sport: str | None = None, competition: str | None = None, season: str | None = None,
+                     team: str | None = None, status: str | None = None, date_from: str | None = None,
+                     date_to: str | None = None, limit: int = 100) -> dict:
+    """Events in any sport (american_football, baseball, basketball, motorsport, football internationals).
+    status: completed or scheduled. Scheduled events come from refreshed files and are not live."""
+    return _call(T.get_sport_events, sport, competition, season, team, status, date_from, date_to, limit)
+
+
+@server.tool()
+def get_sport_event(event_id: str) -> dict:
+    """One event with lines (and de-vigged moneyline probabilities), classification and third-party forecasts."""
+    return _call(T.get_sport_event, event_id)
+
+
+@server.tool()
+def get_provider_status() -> dict:
+    """Provider freshness against expected refresh cadence, failures and open reconciliation issues."""
+    return _call(T.get_provider_status)
 
 
 def main() -> None:

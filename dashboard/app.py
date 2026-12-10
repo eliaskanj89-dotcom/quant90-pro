@@ -67,7 +67,7 @@ st.markdown(
     "<b>Research and paper-testing only.</b> No bookmaker accounts, no wagers, no real money. "
     "<b>No live data source is connected</b>: everything shown is historical.</div>", unsafe_allow_html=True)
 
-PAGES = ["Match center", "Teams & H2H", "Odds movements", "Probability comparison", "Model performance",
+PAGES = ["Multi-sport terminal", "Provider monitor", "Match center", "Teams & H2H", "Odds movements", "Probability comparison", "Model performance",
          "Strategy lab", "Historical replay", "Data coverage & source health", "Prediction history"]
 page = st.sidebar.radio("Page", PAGES)
 st.sidebar.caption("Competitions: " + ", ".join(f"{k} = {v}" for k, v in COMPS.items()))
@@ -96,8 +96,94 @@ def outcome_bar(probs: dict, title):
     return fig_style(fig, title)
 
 
+SPORTS = {"american_football": "NFL", "motorsport": "Formula 1", "baseball": "MLB", "basketball": "NBA (history)",
+          "football": "International football"}
+
+
+def freshness_badge(status: str) -> str:
+    return "SCHEDULED · not live" if status == "scheduled" else "HISTORICAL"
+
+
 # ---------------------------------------------------------------------------------------------- pages
-if page == "Match center":
+if page == "Multi-sport terminal":
+    st.header("Multi-sport terminal")
+    st.caption("Every row is labelled HISTORICAL (a final result) or SCHEDULED (a fixture from a refreshed file). "
+               "Nothing on this page is live.")
+    ov = cached("sports_overview")
+    od = pd.DataFrame(ov["data"]["rows"])
+    if od.empty:
+        st.info("No multi-sport data yet. Run `quant90 sync`.")
+    else:
+        summ = od.groupby(["sport", "competition", "source"]).agg(events=("events", "sum"), first=("first", "min"),
+                                                                  last=("last", "max"), retrieved=("retrieved_at", "max")).reset_index()
+        big = summ[summ.events >= 50].sort_values("events", ascending=False)
+        st.dataframe(big, hide_index=True, width="stretch", height=230)
+        st.caption("Not covered (no licensed free source): " + "; ".join(f"{k}: {v}" for k, v in ov["data"]["not_covered"].items()))
+        c1, c2, c3 = st.columns(3)
+        sport = c1.selectbox("Sport", list(SPORTS), format_func=SPORTS.get)
+        comps = sorted(od[od.sport == sport].groupby("competition").events.sum().sort_values(ascending=False).index[:40])
+        default = {"american_football": "NFL", "motorsport": "Formula 1", "baseball": "MLB", "basketball": "NBA",
+                   "football": "FIFA World Cup qualification"}.get(sport)
+        comp = c2.selectbox("Competition", comps, index=comps.index(default) if default in comps else 0)
+        view = c3.radio("Show", ["Upcoming", "Recent results"], horizontal=True)
+        status = "scheduled" if view == "Upcoming" else "completed"
+        ev = call(T.get_sport_events, sport, comp, None, None, status, None, None, 200)
+        df = pd.DataFrame(ev["data"]["events"])
+        if df.empty:
+            st.info(f"No {status} {comp} events stored." + (" This dataset is frozen." if sport == "basketball" else ""))
+        else:
+            df["label"] = df.status.map(freshness_badge)
+            cols = ["label", "date", "start_local", "start_tz", "stage", "name", "home", "home_score", "away_score", "away", "source"]
+            st.dataframe(df[[c for c in cols if c in df]], hide_index=True, width="stretch", height=300)
+            pick = st.selectbox("Event", df.event_id, format_func=dict(zip(
+                df.event_id, df.date + "  " + df.home.fillna(df.name.fillna("")) + (" v " + df.away).fillna(""))).get)
+            e_env = call(T.get_sport_event, pick)
+            e = e_env["data"]
+            st.markdown(f"**{freshness_badge(e['status'])}** · {e['competition']} {e['season']} · {e['date']}")
+            if e["results"]:
+                st.dataframe(pd.DataFrame(e["results"]), hide_index=True, width="stretch", height=300)
+            if e["lines"]:
+                st.markdown("**Lines**")
+                st.dataframe(pd.DataFrame(e["lines"]), hide_index=True, width="stretch")
+                if e["market_fair_probs"]:
+                    st.write("Fair moneyline probabilities:", e["market_fair_probs"])
+            if e["third_party_forecasts"]:
+                st.write("Published forecast:", e["third_party_forecasts"])
+            sources_caption(e_env)
+        st.subheader("Model validation across sports")
+        name = st.selectbox("Test", ["nfl_elo_vs_closing_line", "nba_elo_vs_538", "mlb_elo_calibration"])
+        r = cached("evaluate_hypothesis", name)
+        if r["data"]:
+            d = r["data"]
+            st.write({k: v for k, v in d.items() if k != "models"})
+            st.dataframe(pd.DataFrame([{"model": k, **{x: round(v[x], 4) for x in ("log_loss", "brier", "ece")}}
+                                       for k, v in d["models"].items()]), hide_index=True)
+            fig = go.Figure()
+            colors = {"p_elo": "#d28e05", "p_market": "#338ced", "p_538": "#9887ef"}
+            fig.add_scatter(x=[0, 1], y=[0, 1], mode="lines", line=dict(color=TEXT2, dash="dot", width=1), name="perfect",
+                            hoverinfo="skip")
+            for k, v in d["models"].items():
+                c = pd.DataFrame(v["calibration"])
+                fig.add_scatter(x=c.mean_p, y=c.freq, mode="lines+markers", name=k, line=dict(width=2, color=colors.get(k)),
+                                marker=dict(size=8), customdata=c.n,
+                                hovertemplate=f"{k}<br>forecast %{{x:.2f}} → observed %{{y:.2f}} (n=%{{customdata}})<extra></extra>")
+            fig.update_xaxes(title="forecast home-win probability", range=[0, 1])
+            fig.update_yaxes(title="observed home-win rate", range=[0, 1])
+            st.plotly_chart(fig_style(fig, "Calibration: forecast vs observed home-win rate (10 quantile bins)", 380), width="stretch")
+        sources_caption(r)
+
+elif page == "Provider monitor":
+    st.header("Provider monitor")
+    ps = call(T.get_provider_status)
+    p = pd.DataFrame(ps["data"]["providers"])
+    st.dataframe(p, hide_index=True, width="stretch")
+    st.write("Reconciliation log by kind:", ps["data"]["issue_counts"] or "no entries")
+    if ps["data"]["open_issues"]:
+        st.dataframe(pd.DataFrame(ps["data"]["open_issues"]), hide_index=True, width="stretch")
+    st.caption("States: fresh / stale compare the last successful sync with each source's expected refresh cadence. "
+               "'frozen_dataset' sources are not updated by their publisher. live_active is false for every source.")
+
+elif page == "Match center":
     st.header("Historical match center")
     env, fx = fixture_picker("mc")
     sources_caption(env)

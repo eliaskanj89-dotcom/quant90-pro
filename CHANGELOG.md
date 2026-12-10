@@ -4,6 +4,22 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Added (round 2)
+- StatsBomb event ingestion: shots, shots on target, goals and StatsBomb xG per team and player
+  for all 2,187 open-data matches (shoot-outs excluded); event files verified against git blob hashes.
+- Cross-source result check: StatsBomb scores compared with stored fixtures (0 mismatches found).
+- Stacked second-stage models fitted only on earlier out-of-sample months: `dc_calibrated`,
+  `ensemble_indep`, `blend_market`. Backtest now also compares with the Pinnacle pre-match price.
+- Multi-sport schema (`sport_event`, results, lines, third-party forecasts, `reconciliation_log`)
+  and adapters for nflverse, F1DB, Retrosheet, FiveThirtyEight NBA and international results.
+- Idempotent multi-sport ingest: corrections are logged; first published line kept; upcoming
+  NFL lines stored as dated snapshots.
+- `quant90 sync` (retry with backoff, per-source isolation, `--loop`) and `quant90 monitor`.
+- Cross-sport validation (`evaluate_hypothesis`): NFL Elo vs closing line, NBA Elo vs 538, MLB Elo.
+- MCP tools: `sports_overview`, `get_sport_events`, `get_sport_event`, `get_provider_status`.
+- Dashboard pages: Multi-sport terminal, Provider monitor.
+- Docs: `docs/07-free-data-sources.md`, results in `docs/results/`.
+
 ### Added
 - Project scaffold: pinned dependencies, src layout, CI (pytest on Python 3.13), Dockerfile and
   docker-compose, NOTICE with data licences, `.env.example` without secrets.

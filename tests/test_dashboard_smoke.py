@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 DB = os.environ.get("QUANT90_DASHBOARD_DB")
-PAGES = ["Match center", "Teams & H2H", "Odds movements", "Probability comparison", "Model performance",
+PAGES = ["Multi-sport terminal", "Provider monitor", "Match center", "Teams & H2H", "Odds movements", "Probability comparison", "Model performance",
          "Strategy lab", "Historical replay", "Data coverage & source health", "Prediction history"]
 
 

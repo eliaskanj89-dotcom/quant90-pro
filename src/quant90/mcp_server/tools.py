@@ -269,6 +269,13 @@ def evaluate_hypothesis(session: Session, name: str) -> dict:
             return _env(None, errors=["no backtest stored; run `quant90 backtest`"])
         return _env({"run_id": run.id, "vs_market": run.summary["vs_market"], "paper_bets": run.summary["paper_bets"]},
                     _src(session, ["football_data_uk"]))
+    multi = {"nfl_elo_vs_closing_line": ("american_football", "NFL", "2006"),
+             "nba_elo_vs_538": ("basketball", "NBA", "1990"), "mlb_elo_calibration": ("baseball", "MLB", "2005")}
+    if name in multi:
+        from quant90.backtest.multisport_eval import evaluate_sport
+        r = evaluate_sport(session, *multi[name])
+        src = {"american_football": "nflverse", "basketball": "fivethirtyeight_nba", "baseball": "retrosheet"}[multi[name][0]]
+        return _env(r, _src(session, [src]), errors=[r["error"]] if "error" in r else [])
     df = load_matches(session)
     if name == "favourite_longshot":
         P = market_probs(df, "pin_close", "proportional")
@@ -296,7 +303,7 @@ def evaluate_hypothesis(session: Session, name: str) -> dict:
         return _env({"hypothesis": "Home advantage by competition and season (2020/21 played largely without crowds)",
                      "rows": g.round(4).to_dict("records")}, _src(session, ["football_data_uk"]))
     return _env(None, errors=[f"unknown hypothesis {name!r}; choose market_vs_models, favourite_longshot, "
-                              "home_advantage_by_season"])
+                              "home_advantage_by_season, nfl_elo_vs_closing_line, nba_elo_vs_538, mlb_elo_calibration"])
 
 
 def get_coverage(session: Session, competition: str | None = None, detail: bool = False) -> dict:
@@ -340,3 +347,82 @@ def generate_report(session: Session, run_id: str | None = None) -> dict:
 
 def search_teams(session: Session, query: str) -> dict:
     return _env({"teams": find_team(session, query)})
+
+
+# ------------------------------------------------------------------ multi-sport
+def _freshness(ev_status: str) -> str:
+    return "historical" if ev_status == "completed" else "scheduled_not_live"
+
+
+def sports_overview(session: Session) -> dict:
+    from quant90.storage.db import SportEvent
+    q = (select(SportEvent.sport, SportEvent.competition, SportEvent.source_id, SportEvent.status, func.count(),
+                func.min(SportEvent.event_date), func.max(SportEvent.event_date), func.max(SportEvent.retrieved_at))
+         .group_by(SportEvent.sport, SportEvent.competition, SportEvent.source_id, SportEvent.status))
+    rows = [{"sport": a, "competition": b, "source": c, "status": d, "events": n, "first": str(f), "last": str(l),
+             "retrieved_at": r.isoformat() if r else None} for a, b, c, d, n, f, l, r in session.execute(q)]
+    football = session.execute(select(func.count(Fixture.id), func.min(Fixture.match_date), func.max(Fixture.match_date))).one()
+    return _env({"rows": rows, "club_football_fixtures": {"count": football[0], "first": str(football[1]), "last": str(football[2])},
+                 "live_data": "No live feed is connected. 'scheduled' events come from periodically refreshed files.",
+                 "not_covered": {"NHL": "no licensed free source found", "tennis": "no licensed free source reachable",
+                                 "cricket": "Cricsheet (ODbL) host not reachable from this environment yet",
+                                 "MMA": "no licensed free source found"}},
+                _src(session, {r["source"] for r in rows}))
+
+
+def get_sport_events(session: Session, sport: str | None = None, competition: str | None = None, season: str | None = None,
+                     team: str | None = None, status: str | None = None, date_from: str | None = None,
+                     date_to: str | None = None, limit: int = 100) -> dict:
+    from quant90.storage.db import SportEvent
+    q = select(SportEvent)
+    for col, val in ((SportEvent.sport, sport), (SportEvent.competition, competition), (SportEvent.season, season),
+                     (SportEvent.status, status)):
+        if val:
+            q = q.where(col == val)
+    if team:
+        q = q.where(or_(SportEvent.home == team, SportEvent.away == team))
+    if date_from:
+        q = q.where(SportEvent.event_date >= date.fromisoformat(date_from))
+    if date_to:
+        q = q.where(SportEvent.event_date <= date.fromisoformat(date_to))
+    order = SportEvent.event_date.asc() if status == "scheduled" else SportEvent.event_date.desc()
+    rows = [{"event_id": e.id, "sport": e.sport, "competition": e.competition, "season": e.season, "stage": e.stage,
+             "date": e.event_date.isoformat(), "start_local": e.start_local, "start_tz": e.start_tz, "name": e.name,
+             "home": e.home, "away": e.away, "home_score": e.home_score, "away_score": e.away_score, "status": e.status,
+             "neutral": e.neutral, "source": e.source_id, "retrieved_at": e.retrieved_at.isoformat(),
+             "freshness": _freshness(e.status)} for e in session.execute(q.order_by(order).limit(min(limit, 1000))).scalars()]
+    return _env({"events": rows, "count": len(rows)}, _src(session, {r["source"] for r in rows}))
+
+
+def get_sport_event(session: Session, event_id: str) -> dict:
+    from quant90.core.odds import devig
+    from quant90.storage.db import SportEvent, SportEventForecast, SportEventLine, SportEventResult
+    e = session.get(SportEvent, event_id)
+    if e is None:
+        return _env(None, errors=[f"event {event_id} not found"])
+    lines = [{"market": l.market, "selection": l.selection, "line": l.line, "odds_american": l.odds_american,
+              "odds_decimal": l.odds_decimal, "phase": l.phase, "note": l.capture_note, "source": l.source_id}
+             for l in session.execute(select(SportEventLine).where(SportEventLine.event_id == event_id)).scalars()]
+    ml = {l["selection"]: l["odds_decimal"] for l in lines if l["market"] == "moneyline" and l["odds_decimal"]}
+    fair = None
+    if {"home", "away"} <= set(ml):
+        p = devig([ml["home"], ml["away"]], "power")
+        fair = {"home": round(float(p[0]), 4), "away": round(float(p[1]), 4), "method": "power de-vig of closing moneyline"}
+    res = [{"competitor": r.competitor, "team": r.team, "position": r.position, "position_text": r.position_text,
+            "grid": r.grid, "points": r.points, "status": r.status_text}
+           for r in session.execute(select(SportEventResult).where(SportEventResult.event_id == event_id)
+                                    .order_by(SportEventResult.position.is_(None), SportEventResult.position)).scalars()]
+    fc = [{"model": f.model, "prob_home": f.prob_home, "detail": f.detail, "source": f.source_id}
+          for f in session.execute(select(SportEventForecast).where(SportEventForecast.event_id == event_id)).scalars()]
+    data = {"event_id": e.id, "sport": e.sport, "competition": e.competition, "season": e.season, "stage": e.stage,
+            "date": e.event_date.isoformat(), "start_local": e.start_local, "start_tz": e.start_tz, "name": e.name,
+            "home": e.home, "away": e.away, "home_score": e.home_score, "away_score": e.away_score, "status": e.status,
+            "freshness": _freshness(e.status), "detail": e.detail, "lines": lines, "market_fair_probs": fair,
+            "results": res, "third_party_forecasts": fc, "retrieved_at": e.retrieved_at.isoformat()}
+    return _env(data, _src(session, [e.source_id]))
+
+
+def get_provider_status(session: Session) -> dict:
+    from quant90.reporting.monitor import issue_counts, open_issues, provider_status
+    return _env({"providers": provider_status(session), "issue_counts": issue_counts(session),
+                 "open_issues": open_issues(session, 50)})

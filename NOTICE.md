@@ -13,3 +13,14 @@ that runs the platform, and `data/` is excluded from version control.
 
 QUANT90 PRO is a research and paper-testing tool. It does not connect to bookmaker accounts,
 place wagers, or handle money, and nothing it produces is a promise of profit.
+
+## Multi-sport sources (added 2026-12-10)
+
+| Source | Use | Terms we follow |
+|---|---|---|
+| **nflverse** (nflverse/nflverse-data, release `schedules`) | NFL schedule, results, closing and pre-game lines | CC BY 4.0. Credit: nflverse. |
+| **F1DB** (f1db/f1db) | Formula 1 races and classifications | CC BY 4.0. Credit: F1DB (f1db.com). |
+| **Retrosheet** game logs (via chadwickbureau/retrosheet) | MLB results 2000–2025 | "The information used here was obtained free of charge from and is copyrighted by Retrosheet. Interested parties may contact Retrosheet at www.retrosheet.org." |
+| **FiveThirtyEight** (fivethirtyeight/data, `nba-elo`) | NBA games 1946–2015 and 538 Elo forecasts | CC BY 4.0. Credit: FiveThirtyEight. |
+| **martj42/international_results** | Men's international football results | CC0 1.0. |
+| **StatsBomb open data events** | Shot counts and StatsBomb xG per team and player | Same StatsBomb terms as above (research only, credit and logo, no redistribution). |

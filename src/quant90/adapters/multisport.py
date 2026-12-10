@@ -127,6 +127,7 @@ class NFLverseSchedules(GitHubFileSource):
 
     def events(self) -> list[dict]:
         out = []
+        got = self.retrieved_at("games.csv")
         rows = csv.DictReader(io.StringIO(self.read("games.csv").decode("utf-8")))
         for r in rows:
             hs, as_ = _f(r["home_score"]), _f(r["away_score"])
@@ -140,17 +141,24 @@ class NFLverseSchedules(GitHubFileSource):
             tl = _f(r.get("total_line"))
             if tl is not None:
                 lines += [("total", "over", tl, _f(r.get("over_odds"))), ("total", "under", tl, _f(r.get("under_odds")))]
+            done = hs is not None and as_ is not None
+            if done:
+                phase, note = "closing", self.LINE_NOTE
+            else:  # upcoming game: the line is whatever nflverse held when we downloaded it
+                phase = f"snapshot_{got:%Y-%m-%d}"
+                note = (f"Line held by nflverse at retrieval {got:%Y-%m-%d %H:%M} UTC; not a closing line, may move. "
+                        "Spread stored from the home side.")
             out.append({"sport": "american_football", "competition": "NFL", "season": r["season"], "stage": r["game_type"],
                         "event_date": date.fromisoformat(r["gameday"]), "start_local": r["gametime"] or None,
                         "start_tz": "America/New_York" if r["gametime"] else None, "name": f"Week {r['week']}",
                         "home": r["home_team"], "away": r["away_team"], "home_score": hs, "away_score": as_,
-                        "status": "completed" if hs is not None and as_ is not None else "scheduled",
+                        "status": "completed" if done else "scheduled",
                         "neutral": r["location"] == "Neutral", "source_key": r["game_id"],
                         "detail": {"overtime": r.get("overtime"), "roof": r.get("roof"), "stadium": r.get("stadium"),
                                    "referee": r.get("referee") or None},
                         "lines": [{"market": m, "selection": s, "line": ln,
                                    "odds_american": am, "odds_decimal": american_to_decimal(am) if am else None,
-                                   "phase": "closing", "capture_note": self.LINE_NOTE} for m, s, ln, am in lines]})
+                                   "phase": phase, "capture_note": note} for m, s, ln, am in lines]})
         return out
 
 

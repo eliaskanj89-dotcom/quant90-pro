@@ -20,6 +20,11 @@ MVP under construction. See [CHANGELOG.md](CHANGELOG.md) for what is implemented
 | MCP server for Claude (13 read-only tools) | implemented, tested over stdio |
 | Streamlit dashboard (9 pages, historical replay labelled NOT LIVE) | implemented, render-tested |
 | Blacksmith claims lab (`research/blacksmith`) | moved in, tests pass |
+| StatsBomb events: shots and xG per team and player (2,187 matches) | implemented, tested |
+| Stacked models: calibrated Dixon–Coles, independent ensemble, market blend | implemented; market still more accurate |
+| Multi-sport layer: NFL (incl. current season and lines), F1, MLB, NBA history, international football | implemented, tested |
+| `sync` (with retries, isolation, optional loop), result reconciliation log, provider monitor | implemented, tested |
+| Dashboard: multi-sport terminal and provider monitor pages | implemented, render-tested |
 | Live data | **none active**. Paid providers need owner approval. |
 | Betting splits | schema and interface only; every value is explicitly `missing` |
 
@@ -34,6 +39,9 @@ quant90 fetch                   # downloads raw data from the original sources
 quant90 ingest
 quant90 coverage                # what data exists, per competition and data type
 quant90 health --offline
+quant90 sync                    # NFL, F1, MLB, NBA history, international football (free, licensed)
+quant90 sync --loop --interval 3600   # keep refreshing; each source isolated, failures logged
+quant90 monitor                 # freshness vs expected cadence, failures, reconciliation issues
 quant90 backtest                # walk-forward vs Pinnacle; writes to the prediction ledger
 quant90 report --out reports/latest.md
 quant90 verify-ledger

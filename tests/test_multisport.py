@@ -14,7 +14,8 @@ from quant90.storage.db import ReconciliationLog, SportEvent, SportEventLine
 NFL = ("game_id,season,game_type,week,gameday,gametime,away_team,away_score,home_team,home_score,location,"
        "away_moneyline,home_moneyline,spread_line,away_spread_odds,home_spread_odds,total_line,under_odds,over_odds,overtime,roof,stadium,referee\n"
        "2026_01_A_B,2026,REG,1,2026-09-10,20:20,A,20,B,24,Home,150,-170,3.5,-110,-110,44.5,-110,-110,0,dome,X,Ref\n"
-       "2026_15_C_D,2026,REG,15,2026-12-14,13:00,C,,D,,Neutral,,,,,,,,,,,,\n")
+       "2026_15_C_D,2026,REG,15,2026-12-14,13:00,C,,D,,Neutral,,,,,,,,,,,,\n"
+       "2026_15_E_F,2026,REG,15,2026-12-14,16:25,E,,F,,Home,120,-140,2.5,-110,-110,41,-110,-110,,,,\n")
 
 
 def put(adapter, files: dict[str, bytes]):
@@ -34,12 +35,14 @@ def test_nfl_parse_lines_and_status(tmp_path):
     a = NFLverseSchedules(tmp_path)
     put(a, {"games.csv": NFL.encode()})
     ev = a.events()
-    done, sched = ev
+    done, sched, upcoming = ev
+    assert {l["phase"] for l in upcoming["lines"]} == {"snapshot_2026-12-10"}  # pre-game line, dated by retrieval
     assert done["status"] == "completed" and sched["status"] == "scheduled" and sched["neutral"]
     lines = {(l["market"], l["selection"]): l for l in done["lines"]}
     assert lines[("spread", "home")]["line"] == -3.5  # home favoured by 3.5
     assert lines[("moneyline", "home")]["odds_decimal"] == pytest.approx(1 + 100 / 170)
     assert sched["lines"] == []  # nothing published -> nothing stored
+    assert {l["phase"] for l in done["lines"]} == {"closing"}
 
 
 def test_other_parsers(tmp_path):
@@ -86,7 +89,7 @@ def test_ingest_idempotent_and_reconciles(session, tmp_path):
     put(a, {"games.csv": NFL.encode()})
     ensure_source(session, a)
     r1 = ingest_events(session, a, a.events())
-    assert r1["new_events"] == 2 and r1["lines_added"] == 6
+    assert r1["new_events"] == 3 and r1["lines_added"] == 12
     r2 = ingest_events(session, a, a.events())
     assert r2["new_events"] == 0 and r2["lines_added"] == 0 and r2["changed_events"] == 0
     # the scheduled game gets a result (normal, not logged) and the finished game is corrected (logged)
@@ -99,6 +102,6 @@ def test_ingest_idempotent_and_reconciles(session, tmp_path):
     kinds = sorted(l.kind for l in logs)
     assert kinds == ["line_changed_not_applied", "line_changed_not_applied", "result_changed"]
     assert session.query(SportEvent).filter_by(source_key="2026_01_A_B").one().home_score == 27
-    assert session.query(SportEventLine).filter_by(market="total", selection="over").one().line == 44.5  # first value kept
+    assert session.query(SportEventLine).filter_by(market="total", selection="over", phase="closing").one().line == 44.5  # first value kept
     assert issue_counts(session)["result_changed"] == 1
     assert {p["source"]: p["state"] for p in provider_status(session)}["nflverse"] == "never_synced"
