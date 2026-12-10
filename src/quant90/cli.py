@@ -32,8 +32,10 @@ def cmd_fetch(a) -> int:
     from quant90.ingest.pipeline import data_dir
     root = data_dir() / "raw"
     results = {}
-    for name, ad in (("openfootball_ucl", OpenFootballUCL(root / "openfootball" / "champions-league")),
-                     ("statsbomb_open", StatsBombOpenData(root / "statsbomb" / "open-data"))):
+    open_data = () if getattr(a, "football_data_only", False) else (
+        ("openfootball_ucl", OpenFootballUCL(root / "openfootball" / "champions-league")),
+        ("statsbomb_open", StatsBombOpenData(root / "statsbomb" / "open-data")))
+    for name, ad in open_data:
         try:
             results[name] = {"status": "ok", "commit": ad.sync()}
         except ProviderBlocked as exc:
@@ -242,6 +244,7 @@ def build_parser() -> argparse.ArgumentParser:
     f = sub.add_parser("fetch", help="download/sync raw historical data from the original sources")
     f.add_argument("--from-season", type=int, default=1993)
     f.add_argument("--to-season", type=int, default=2026)
+    f.add_argument("--football-data-only", action="store_true", help="skip openfootball and StatsBomb (faster; for local previews)")
     f.set_defaults(fn=cmd_fetch)
     sub.add_parser("ingest", help="load raw data into the database (idempotent)").set_defaults(fn=cmd_ingest)
     c = sub.add_parser("coverage", help="data coverage matrix")
