@@ -28,7 +28,8 @@ class RegisterIn(BaseModel):
 
 
 class LoginIn(BaseModel):
-    email: EmailStr
+    # lenient on purpose: login only looks the address up; registration validates it strictly
+    email: str = Field(min_length=3, max_length=254)
     password: str = Field(max_length=128)
 
 

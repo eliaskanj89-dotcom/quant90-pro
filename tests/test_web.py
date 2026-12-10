@@ -377,3 +377,25 @@ def test_live_stripe_keys_refused(env, monkeypatch):
     monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_live_dummy")
     r = c.post("/api/billing/checkout", headers=H)
     assert r.status_code == 503 and "live" in r.json()["detail"]
+
+
+def test_every_admin_route_rejects_anonymous_and_members(env):
+    """Enumerate all /api/admin routes from the app itself so a newly added route cannot be forgotten."""
+    c = client(env)
+    paths = [(p, m.upper()) for p, ops in env.openapi()["paths"].items() if p.startswith("/api/admin") for m in ops]
+    assert len(paths) >= 25
+    def call(cl, path, method):
+        path = path.replace("{event_id}", "x").replace("{entry_id}", "x").replace("{pick_id}", "x").replace("{user_id}", "x") \
+                   .replace("{code}", "vip").replace("{name}", "nfl_elo").replace("{action}", "approve")
+        return cl.request(method, path, headers=H, json={})
+    for path, method in paths:
+        assert call(c, path, method).status_code == 401, (method, path)
+    assert reg(c, "member1@example.com").status_code in (200, 201)
+    for path, method in paths:
+        assert call(c, path, method).status_code == 403, (method, path)
+
+
+def test_login_accepts_any_stored_address_but_registration_is_strict(env):
+    c = client(env)
+    assert reg(c, "someone@quant90.invalid").status_code == 422
+    assert c.post("/api/auth/login", headers=H, json={"email": "nobody@quant90.invalid", "password": "x"}).status_code == 401

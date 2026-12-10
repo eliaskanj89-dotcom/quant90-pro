@@ -19,7 +19,7 @@ export function DataTable<T extends RowData>({ data, columns, onRow, empty, dens
   const rows = table.getRowModel().rows;
   return (
     <div className="overflow-x-auto rounded-md border border-line">
-      <table className="w-full min-w-[640px] border-collapse text-sm">
+      <table className="w-full min-w-[480px] border-collapse text-sm">
         <thead className="bg-raised text-left text-xs uppercase tracking-wide text-muted">
           {table.getHeaderGroups().map((g) => (
             <tr key={g.id}>

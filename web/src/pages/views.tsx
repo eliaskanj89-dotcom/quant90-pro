@@ -124,12 +124,12 @@ export function PicksView({ base, kind, settledOnly }: { base: "" | "/app"; kind
   const cols: Col<Pick>[] = (() => {
     const h = createColumnHelper<typeof import("../ui/DataTable").features, Pick>();
     return h.columns([
-      h.accessor("published_at", { header: "Published", cell: (i) => <span className="num text-muted">{when(i.getValue())}</span> }),
-      h.accessor("competition", { header: "Competition" }),
       h.accessor((r) => (r.locked ? "Members only" : r.event_name ?? ""), { id: "ev", header: "Event", cell: (i) => i.row.original.locked ? <Locked /> : <span className="font-medium">{i.getValue()}</span> }),
-      h.accessor((r) => r.market ?? r.kind, { id: "market", header: "Market", cell: (i) => (i.row.original.locked ? "" : label(i.getValue())) }),
-      h.accessor("tier", { header: "Access", cell: (i) => <Badge tone={i.getValue() === "vip" ? "accent" : "neutral"}>{i.getValue() === "vip" ? "VIP" : "Free"}</Badge> }),
       h.accessor((r) => r.settlement?.outcome ?? "", { id: "out", header: "Result", cell: (i) => (i.row.original.locked ? "" : <OutcomeBadge o={i.row.original.settlement?.outcome} />) }),
+      h.accessor("tier", { header: "Access", cell: (i) => <Badge tone={i.getValue() === "vip" ? "accent" : "neutral"}>{i.getValue() === "vip" ? "VIP" : "Free"}</Badge> }),
+      h.accessor((r) => r.market ?? r.kind, { id: "market", header: "Market", cell: (i) => (i.row.original.locked ? "" : label(i.getValue())) }),
+      h.accessor("competition", { header: "Competition" }),
+      h.accessor("published_at", { header: "Published", cell: (i) => <span className="num text-muted">{when(i.getValue())}</span> }),
     ]) as Col<Pick>[];
   })();
   return (
