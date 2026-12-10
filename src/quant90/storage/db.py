@@ -428,9 +428,27 @@ def get_engine(url: str | None = None):
     return engine
 
 
+def append_only_triggers(dialect: str, tables) -> list[str]:
+    out = []
+    for t in tables:
+        if dialect == "sqlite":
+            for op in ("UPDATE", "DELETE"):
+                out.append(f"CREATE TRIGGER IF NOT EXISTS {t}_no_{op.lower()} BEFORE {op} ON {t} "
+                           f"BEGIN SELECT RAISE(ABORT, '{t} is append-only'); END;")
+        else:
+            out += [f"CREATE OR REPLACE FUNCTION {t}_append_only() RETURNS trigger AS $$ "
+                    f"BEGIN RAISE EXCEPTION '{t} is append-only'; END; $$ LANGUAGE plpgsql;",
+                    f"DROP TRIGGER IF EXISTS {t}_append_only ON {t};",
+                    f"CREATE TRIGGER {t}_append_only BEFORE UPDATE OR DELETE ON {t} "
+                    f"FOR EACH ROW EXECUTE FUNCTION {t}_append_only();"]
+    return out
+
+
 def init_db(engine) -> None:
+    from quant90.storage import commercial  # noqa: F401  registers the membership tables on Base
     Base.metadata.create_all(engine)
-    triggers = LEDGER_TRIGGERS_SQLITE if engine.dialect.name == "sqlite" else LEDGER_TRIGGERS_POSTGRES
+    triggers = (LEDGER_TRIGGERS_SQLITE if engine.dialect.name == "sqlite" else LEDGER_TRIGGERS_POSTGRES) \
+        + append_only_triggers(engine.dialect.name, commercial.APPEND_ONLY)
     with engine.begin() as conn:
         for stmt in triggers:
             conn.execute(text(stmt))

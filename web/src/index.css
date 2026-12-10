@@ -1,0 +1,57 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --radius-sm: 2px;
+  --radius-md: 3px;
+  --radius-lg: 4px;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-pos: var(--pos);
+  --color-neg: var(--neg);
+  --color-warn: var(--warn);
+}
+
+:root {
+  --bg: #f6f7f8;
+  --surface: #ffffff;
+  --raised: #eef0f2;
+  --line: #d9dde2;
+  --ink: #16191d;
+  --muted: #5b6470;
+  --accent: #1f5fd6;
+  --accent-ink: #ffffff;
+  --pos: #12724a;
+  --neg: #b4332b;
+  --warn: #8a5a00;
+}
+.dark {
+  --bg: #15171a;
+  --surface: #1c1f24;
+  --raised: #252a30;
+  --line: #333a42;
+  --ink: #eceef1;
+  --muted: #98a2ae;
+  --accent: #5b92f5;
+  --accent-ink: #0c1220;
+  --pos: #3fbf8a;
+  --neg: #f0716a;
+  --warn: #e0a93a;
+}
+
+html { color-scheme: light; }
+html.dark { color-scheme: dark; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font-sans); font-feature-settings: "cv11", "ss01", "tnum"; -webkit-font-smoothing: antialiased; }
+.num { font-variant-numeric: tabular-nums; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
