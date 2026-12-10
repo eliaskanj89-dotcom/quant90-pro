@@ -444,29 +444,16 @@ def append_only_triggers(dialect: str, tables) -> list[str]:
     return out
 
 
-# Columns added after the first release. create_all never alters an existing table, so add them here (idempotent).
-ADDED_COLUMNS = [("research_entry", "units", "FLOAT DEFAULT 1.0"), ("research_entry", "model_version", "VARCHAR(40)")]
-EXTRA_INDEXES = ["CREATE UNIQUE INDEX IF NOT EXISTS uq_auto_settlement ON pick_settlement (pick_id) WHERE settled_by = 'auto'"]
-
-
-def _add_missing_columns(engine) -> None:
-    from sqlalchemy import inspect
-    insp = inspect(engine)
-    for table, col, ddl in ADDED_COLUMNS:
-        if insp.has_table(table) and col not in {c["name"] for c in insp.get_columns(table)}:
-            with engine.begin() as conn:
-                conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}"))
-
-
 def init_db(engine) -> None:
     from quant90.storage import commercial  # noqa: F401  registers the membership tables on Base
     Base.metadata.create_all(engine)
-    _add_missing_columns(engine)
     triggers = (LEDGER_TRIGGERS_SQLITE if engine.dialect.name == "sqlite" else LEDGER_TRIGGERS_POSTGRES) \
         + append_only_triggers(engine.dialect.name, commercial.APPEND_ONLY)
     with engine.begin() as conn:
-        for stmt in triggers + EXTRA_INDEXES:
+        for stmt in triggers:
             conn.execute(text(stmt))
+    from quant90.storage.migrate import migrate
+    migrate(engine)
 
 
 def session_factory(engine):

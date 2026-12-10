@@ -246,6 +246,41 @@ def cmd_serve(a) -> int:
     return 0
 
 
+def _sqlite_path() -> str:
+    from quant90.storage.db import db_url
+    u = db_url()
+    if not u.startswith("sqlite:///"):
+        raise SystemExit("backup commands handle SQLite; for PostgreSQL use your provider's backups or pg_dump (docs/20)")
+    return u.removeprefix("sqlite:///")
+
+
+def cmd_backup(a) -> int:
+    from quant90.storage import backup as B
+    b = B.make_backup(_sqlite_path(), a.dir)
+    print(json.dumps(B.verify_backup(b), indent=1, default=str))
+    return 0
+
+
+def cmd_backup_verify(a) -> int:
+    from quant90.storage import backup as B
+    r = B.verify_backup(a.file)
+    print(json.dumps(r, indent=1, default=str))
+    return 0 if r["ok"] else 1
+
+
+def cmd_restore(a) -> int:
+    from quant90.storage import backup as B
+    print(B.restore_backup(a.file, a.to))
+    return 0
+
+
+def cmd_recovery_test(a) -> int:
+    from quant90.storage import backup as B
+    r = B.recovery_test(_sqlite_path(), a.dir)
+    print(json.dumps(r, indent=1))
+    return 0 if r["ok"] else 1
+
+
 def cmd_monitor(_a) -> int:
     from quant90.reporting.monitor import issue_counts, open_issues, provider_status
     with _session() as s:
@@ -308,6 +343,19 @@ def build_parser() -> argparse.ArgumentParser:
     sy.add_argument("--loop", action="store_true", help="keep running")
     sy.add_argument("--interval", type=int, default=3600, help="seconds between loops")
     sy.set_defaults(fn=cmd_sync)
+    bk = sub.add_parser("backup", help="consistent SQLite backup with manifest, then verify it")
+    bk.add_argument("--dir", default="data/backups")
+    bk.set_defaults(fn=cmd_backup)
+    bv = sub.add_parser("backup-verify", help="verify a backup file (hash, integrity, counts, publication chain)")
+    bv.add_argument("file")
+    bv.set_defaults(fn=cmd_backup_verify)
+    rs = sub.add_parser("restore", help="restore a verified backup into a NEW file (never overwrites)")
+    rs.add_argument("file")
+    rs.add_argument("--to", required=True)
+    rs.set_defaults(fn=cmd_restore)
+    rt = sub.add_parser("recovery-test", help="backup, verify, restore to scratch and compare counts")
+    rt.add_argument("--dir", default="data/backups")
+    rt.set_defaults(fn=cmd_recovery_test)
     sub.add_parser("monitor", help="provider health, staleness and reconciliation issues").set_defaults(fn=cmd_monitor)
     sub.add_parser("verify-ledger", help="recompute the prediction ledger hash chain").set_defaults(fn=cmd_verify_ledger)
     return p
