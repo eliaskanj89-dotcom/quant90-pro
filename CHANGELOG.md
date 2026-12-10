@@ -106,3 +106,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## Competitor benchmark and event centre
 - Event centre (grouped scoreboard, day stepper, sport/competition/team filters), event pages (summary, form, head-to-head, market, forecast), team pages, public model-versus-market page with data-quality warning.
 - Docs 13: competitor feature matrix with source links, what was adopted, remaining gaps.
+
+## Pre-launch readiness (2026-12-10)
+- Prospective forecast archive (append-only, hash-chained) + collector step; /forecast-archive page.
+- Windows preview scripts (untested on Windows) and docs/14.
+- Market-efficiency analysis and research methodology (docs/15).
+- Draft permission requests (docs/16, NOT SENT), payments/Lebanon (docs/17), lawyer checklist (docs/18).
