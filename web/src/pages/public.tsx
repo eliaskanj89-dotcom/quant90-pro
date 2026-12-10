@@ -50,7 +50,7 @@ export function Home() {
 export const EventsPage = () => <><PageHeader title="Event centre" sub="Fixtures, scores and results across sports from our data sources. Free for everyone." /><EventCenter base="" /></>;
 export const ResearchPage = () => <><PageHeader title="Research and picks" sub="Every published selection, free and VIP. VIP details are visible to members only." /><PicksView base="" kind="pick" /></>;
 export const ParlaysPage = () => <><PageHeader title="Parlay research" sub="Combined-market research. A combined price multiplies the bookmaker's margin, so combinations are harder to beat than single selections." /><PicksView base="" kind="parlay" /></>;
-export const TrackPage = () => <><PageHeader title="Track record" sub="The permanent, timestamped record of every published selection." /><TrackerView /><p className="mt-6 text-sm text-muted">Looking for how our models compare with the bookmakers? <Link className="text-accent underline" to="/model-record">See the model-versus-market record</Link>, negative results included.</p></>;
+export const TrackPage = () => <><PageHeader title="Track record" sub="The permanent, timestamped record of every published selection." /><TrackerView /><p className="mt-6 text-sm text-muted">Looking for how our models compare with the bookmakers? <Link className="text-accent underline" to="/model-record">See the model-versus-market record</Link> and the <Link className="text-accent underline" to="/forecast-archive">forecast archive</Link> (forecasts recorded before events), negative results included.</p></>;
 
 export function Pricing() {
   const { config, me } = useSession();

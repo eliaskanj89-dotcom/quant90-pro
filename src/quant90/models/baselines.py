@@ -25,7 +25,7 @@ class BaseRates:
 
 
 def elo_history(df: pd.DataFrame, k: float = 20.0, home_adv: float = 60.0, start: float = 1400.0,
-                season_regress: float = 0.2, reset_after_days: int = 200) -> pd.DataFrame:
+                season_regress: float = 0.2, reset_after_days: int = 200, return_state: bool = False):
     """Sequential Elo over all matches. Returns the PRE-match ratings for every row, so a row's
     rating only depends on earlier results (no leakage). Parameters are fixed in advance, not tuned."""
     rating: dict[tuple[str, str], float] = {}
@@ -56,7 +56,8 @@ def elo_history(df: pd.DataFrame, k: float = 20.0, home_adv: float = 60.0, start
         delta = k * g * (s - exp_h)
         rating[kh], rating[ka] = rh + delta, ra - delta
         last_seen[kh] = last_seen[ka] = r.date
-    return pd.DataFrame({"elo_home": pre_h, "elo_away": pre_a}, index=df.index)
+    frame = pd.DataFrame({"elo_home": pre_h, "elo_away": pre_a}, index=df.index)
+    return (frame, dict(rating)) if return_state else frame
 
 
 class EloLogit:

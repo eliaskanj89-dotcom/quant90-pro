@@ -200,6 +200,23 @@ def cmd_create_admin(a) -> int:
     return 0
 
 
+def cmd_paper_forecast(a) -> int:
+    """Record locked pre-event forecasts for scheduled events. No wager, no selection: forecasts only."""
+    from quant90.services import prospective as PR
+    with _session() as s:
+        res = PR.issue_forecasts(s, horizon_days=a.days)
+        s.commit()
+    print(json.dumps(res))
+    return 0
+
+
+def cmd_paper_evaluate(_a) -> int:
+    from quant90.services import prospective as PR
+    with _session() as s:
+        print(json.dumps(PR.evaluate(s), indent=2, default=str))
+    return 0
+
+
 def cmd_seed_demo(_a) -> int:
     """Local preview data. Writes generated demo passwords to data/demo_credentials.txt (git-ignored)."""
     from pathlib import Path
@@ -267,6 +284,10 @@ def build_parser() -> argparse.ArgumentParser:
     ca = sub.add_parser("create-admin", help="create or reset the administrator account")
     ca.add_argument("email")
     ca.set_defaults(fn=cmd_create_admin)
+    pf = sub.add_parser("paper-forecast", help="record locked pre-event forecasts for scheduled events (paper testing)")
+    pf.add_argument("--days", type=int, default=7, help="how many days ahead")
+    pf.set_defaults(fn=cmd_paper_forecast)
+    sub.add_parser("paper-evaluate", help="score recorded forecasts against official results").set_defaults(fn=cmd_paper_evaluate)
     sub.add_parser("seed-demo", help="LOCAL PREVIEW ONLY: flagged demo members and picks").set_defaults(fn=cmd_seed_demo)
     sub.add_parser("publish-due", help="publish scheduled entries and settle finished picks").set_defaults(fn=cmd_publish_due)
     sv = sub.add_parser("serve", help="run the website API (and built frontend)")

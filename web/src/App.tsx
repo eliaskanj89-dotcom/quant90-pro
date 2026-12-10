@@ -5,7 +5,7 @@ import * as Admin from "./pages/admin";
 import * as Member from "./pages/member";
 import * as Pub from "./pages/public";
 import { PickPage } from "./pages/views";
-import { EventPage, ModelRecordPage, TeamPage } from "./pages/centre";
+import { EventPage, ForecastArchivePage, ModelRecordPage, TeamPage } from "./pages/centre";
 
 function ScrollTop() {
   const { pathname } = useLocation();
@@ -27,6 +27,7 @@ export function App() {
           <Route path="picks/:id" element={<PickPage />} />
           <Route path="track-record" element={<Pub.TrackPage />} />
           <Route path="model-record" element={<ModelRecordPage />} />
+          <Route path="forecast-archive" element={<ForecastArchivePage />} />
           <Route path="teams/:sport/:name" element={<TeamPage />} />
           <Route path="membership" element={<Pub.Pricing />} />
           <Route path="about" element={<Pub.About />} />

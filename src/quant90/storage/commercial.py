@@ -97,6 +97,31 @@ class ResearchEntry(Base):
     published_pick_id: Mapped[str | None] = mapped_column(String(32))
 
 
+class ProspectiveForecast(Base):
+    """A forecast recorded BEFORE its event, never edited or deleted (database triggers), hash-chained.
+    One row per (event, model). An abstention is also a row, so unsuccessful or skipped cases stay visible."""
+    __tablename__ = "prospective_forecast"
+    __table_args__ = (UniqueConstraint("event_ref", "model"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    seq: Mapped[int] = mapped_column(Integer, unique=True)
+    event_ref: Mapped[str] = mapped_column(String(40), index=True)  # sport_event.id
+    sport: Mapped[str] = mapped_column(String(30), index=True)
+    competition: Mapped[str] = mapped_column(String(80), index=True)
+    home: Mapped[str | None] = mapped_column(String(120))
+    away: Mapped[str | None] = mapped_column(String(120))
+    event_date: Mapped[date] = mapped_column(Date, index=True)
+    start_utc: Mapped[str | None] = mapped_column(String(32))
+    model: Mapped[str] = mapped_column(String(40), index=True)
+    model_version: Mapped[str] = mapped_column(String(40))
+    issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    probs: Mapped[dict | None] = mapped_column(JSON)  # None when the model abstained
+    abstain_reason: Mapped[str | None] = mapped_column(String(200))
+    market: Mapped[dict | None] = mapped_column(JSON)  # de-vigged market view available at issue time, with source and phase
+    features: Mapped[dict | None] = mapped_column(JSON)  # inputs, so the forecast can be audited
+    prev_hash: Mapped[str] = mapped_column(String(64))
+    hash: Mapped[str] = mapped_column(String(64))
+
+
 class PublishedPick(Base):
     """Permanent public record. Never updated or deleted; hash-chained so tampering is detectable."""
     __tablename__ = "published_pick"
@@ -168,4 +193,4 @@ class AppSetting(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
-APPEND_ONLY = ("published_pick", "pick_settlement", "audit_log")
+APPEND_ONLY = ("published_pick", "pick_settlement", "audit_log", "prospective_forecast")

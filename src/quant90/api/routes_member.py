@@ -13,6 +13,7 @@ from quant90.api.deps import get_session, has_vip, optional_user
 from quant90.api.settings import HELPLINE_NOTE, get_setting
 from quant90.mcp_server import tools as T
 from quant90.services import center as C
+from quant90.services import prospective as PR
 from quant90.services import publishing as P
 from quant90.services.tracker import pick_view, tracker
 from quant90.storage.commercial import Plan, PublishedPick
@@ -114,6 +115,12 @@ def team(sport: str, name: str, session: Session = Depends(get_session)):
 @router.get("/search")
 def search(q: str = Query("", max_length=60), session: Session = Depends(get_session)):
     return {"teams": C.search_teams(session, q)}
+
+
+@router.get("/prospective")
+def prospective(session: Session = Depends(get_session)):
+    """Forecasts recorded before events, and their scores after settlement. Public, including every unsuccessful result."""
+    return PR.evaluate(session) | PR.listing(session)
 
 
 @router.get("/model-record")

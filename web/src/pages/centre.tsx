@@ -258,3 +258,40 @@ export function ModelRecordPage() {
     </div>
   );
 }
+
+// ------------------------------------------------------------ prospective archive
+import type { Prospective, PfRow } from "../lib/api";
+const probText = (p: PfRow["probs"]) => (p ? Object.entries(p).map(([k, v]) => `${k === "home" ? "Home" : k === "away" ? "Away" : k} ${pct(v, 0)}`).join(" · ") : "—");
+
+export function ForecastArchivePage() {
+  const q = useQuery({ queryKey: ["prospective"], queryFn: () => api<Prospective>("/api/prospective") });
+  if (q.isLoading) return <Loading />;
+  if (q.error) return <ErrorNote error={q.error} />;
+  const d = q.data!;
+  const cols = createColumnHelper<typeof import("../ui/DataTable").features, PfRow & { result?: string | null }>();
+  const rowCols = cols.columns([
+    cols.accessor("event_date", { header: "Date", cell: (i) => <span className="num text-muted">{i.getValue()}</span> }),
+    cols.accessor((r) => `${r.home} v ${r.away}`, { id: "ev", header: "Event", cell: (i) => <Link className="hover:underline" to={`/events/${i.row.original.event_ref}`}>{i.getValue()}</Link> }),
+    cols.accessor("model", { header: "Model" }),
+    cols.accessor((r) => (r.probs ? probText(r.probs) : `Abstained: ${r.abstain_reason}`), { id: "p", header: "Recorded forecast", cell: (i) => <span className="num text-xs">{i.getValue()}</span> }),
+    cols.accessor((r) => (r.market ? `Home ${pct(r.market.home as number, 0)} · Away ${pct(r.market.away as number, 0)}` : "none stored"), { id: "m", header: "Market at the time", cell: (i) => <span className="num text-xs text-muted">{i.getValue()}</span> }),
+    cols.accessor((r) => r.issued_at, { id: "t", header: "Recorded", cell: (i) => <span className="num text-xs text-muted">{when(i.getValue())}</span> }),
+  ]) as Col<PfRow & { result?: string | null }>[];
+  const pastCols = [...rowCols.slice(0, 3), ...cols.columns([cols.accessor((r) => r.result ?? "pending", { id: "res", header: "Result" })]) as Col<PfRow & { result?: string | null }>[], ...rowCols.slice(3)];
+  return (
+    <div className="space-y-5">
+      <PageHeader title="Forecast archive" sub="Forecasts recorded before events, locked, and scored after the result. Nothing here is a recommendation." />
+      <Notice title="How this works">{d.rules.join(" ")} A model that cannot beat the simple base-rate model, or the market price, is shown as exactly that.</Notice>
+      <Panel title="Scorecard" right={<Badge tone={d.chain.intact ? "pos" : "neg"}>{d.chain.intact ? `Record intact (${d.chain.records})` : "Record altered"}</Badge>}>
+        {d.models.length === 0 ? <p className="text-sm text-muted">No forecast has been recorded yet.</p> : (
+          <div className="overflow-x-auto"><table className="w-full min-w-[640px] text-sm"><thead className="text-left text-xs text-muted"><tr><th className="pb-1 font-medium">Model</th><th className="pb-1 text-right font-medium">Recorded</th><th className="pb-1 text-right font-medium">Scored</th><th className="pb-1 text-right font-medium">Pending</th><th className="pb-1 text-right font-medium">Abstained</th><th className="pb-1 text-right font-medium">Log-loss</th><th className="pb-1 font-medium pl-4">Verdict</th></tr></thead>
+            <tbody>{d.models.map((m) => <tr key={m.model} className="border-t border-line align-top"><td className="py-2">{m.model}<span className="block text-xs text-muted">{m.version}</span></td><td className="num py-2 text-right">{m.recorded}</td><td className="num py-2 text-right">{m.scored}</td><td className="num py-2 text-right">{m.pending}</td><td className="num py-2 text-right">{m.abstained}</td><td className="num py-2 text-right">{m.log_loss ?? "–"}</td>
+              <td className="py-2 pl-4 text-xs">{m.verdict}{m.vs_base_rate && <span className="num block text-muted">vs base rate {m.vs_base_rate.mean_log_loss_diff > 0 ? "+" : ""}{m.vs_base_rate.mean_log_loss_diff} ({m.vs_base_rate.ci95[0]} to {m.vs_base_rate.ci95[1]}), n={m.vs_base_rate.n}</span>}{m.vs_market && <span className="num block text-muted">vs market {m.vs_market.mean_log_loss_diff > 0 ? "+" : ""}{m.vs_market.mean_log_loss_diff} ({m.vs_market.ci95[0]} to {m.vs_market.ci95[1]}), n={m.vs_market.n}</span>}</td></tr>)}</tbody></table></div>)}
+        <p className="mt-3 text-xs text-muted">Log-loss: lower is better. Differences are model minus comparison, so a positive number means the model was worse.</p>
+      </Panel>
+      {Object.keys(d.abstention_reasons).length > 0 && <Panel title="Abstentions (recorded, not hidden)"><ul className="space-y-1 text-sm">{Object.entries(d.abstention_reasons).map(([k, v]) => <li key={k}><span className="num">{v}</span> × {k}</li>)}</ul></Panel>}
+      <Panel title="Upcoming, already recorded">{d.upcoming.length ? <DataTable data={d.upcoming} columns={rowCols} /> : <p className="text-sm text-muted">Nothing upcoming has been recorded.</p>}</Panel>
+      <Panel title="Settled and past">{d.past.length ? <DataTable data={d.past} columns={pastCols} /> : <p className="text-sm text-muted">No recorded forecast has reached its event date yet. Scores will appear here once results are collected.</p>}</Panel>
+    </div>
+  );
+}

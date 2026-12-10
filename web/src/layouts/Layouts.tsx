@@ -49,7 +49,7 @@ export function PublicLayout() {
         <div className="mx-auto grid max-w-6xl gap-6 px-4 py-8 text-sm md:grid-cols-4">
           <div className="md:col-span-2"><Logo /><p className="mt-2 max-w-md text-muted">Data over instinct. Sports statistics and research with a permanent public record. QUANT90 is for adults only and does not accept wagers or handle betting funds.</p>
             <p className="mt-3 max-w-md text-xs text-muted">{config?.helpline}</p></div>
-          <div className="space-y-1.5"><p className="font-medium">Product</p>{[["/events", "Events"], ["/research", "Research and picks"], ["/track-record", "Track record"], ["/membership", "Membership"], ["/faq", "FAQ"]].map(([to, t]) => <Link key={to} className="block text-muted hover:text-ink" to={to}>{t}</Link>)}</div>
+          <div className="space-y-1.5"><p className="font-medium">Product</p>{[["/events", "Events"], ["/research", "Research and picks"], ["/track-record", "Track record"], ["/forecast-archive", "Forecast archive"], ["/membership", "Membership"], ["/faq", "FAQ"]].map(([to, t]) => <Link key={to} className="block text-muted hover:text-ink" to={to}>{t}</Link>)}</div>
           <div className="space-y-1.5"><p className="font-medium">Company</p>{[["/about", "About"], ["/methodology", "Methodology"], ["/terms", "Terms"], ["/privacy", "Privacy"], ["/responsible-gambling", "Responsible gambling"]].map(([to, t]) => <Link key={to} className="block text-muted hover:text-ink" to={to}>{t}</Link>)}</div>
         </div>
         <p className="border-t border-line px-4 py-3 text-center text-xs text-muted">18+ only. Research is information, not advice, and results are never guaranteed. Past performance does not predict future results.</p>

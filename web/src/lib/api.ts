@@ -76,3 +76,12 @@ export type VipCtx = {
 export type TeamProfile = { sport: string; name: string; record_last_20: Record<string, number>; form: FormSummary; home: Split; away: Split; recent: FormRes[]; upcoming: SportEvent[]; competitions: string[]; first_result_on_file: string; matches_on_file: number; unavailable: Record<string, string> };
 type Split = { n: number; win_rate: number | null; goals_for_avg: number | null; goals_against_avg: number | null };
 export type ModelRecord = { available: boolean; warnings?: string[]; reason?: string; run_id?: string; created_at?: string; scope?: string[]; test_from?: string; matches?: number; models?: { model: string; log_loss: number; brier: number; n: number; gap_vs_closing_market: number | null; ci95: [number, number] | null; verdict: string }[]; paper_bets?: Record<string, { n_bets: number; roi: number; roi_ci95: [number, number] }>; headline?: string; paper_note?: string };
+
+type PfProbs = Record<string, number> | null;
+export type Prospective = {
+  models: { model: string; version: string; recorded: number; abstained: number; pending: number; scored: number; ties_unscored: number; log_loss: number | null; brier: number | null; verdict: string;
+    vs_base_rate?: { n: number; mean_log_loss_diff: number; ci95: [number, number] }; vs_market?: { n: number; mean_log_loss_diff: number; ci95: [number, number]; note: string } }[];
+  recorded: number; chain: { intact: boolean; records: number; first_bad_seq: number | null }; abstention_reasons: Record<string, number>; rules: string[];
+  upcoming: PfRow[]; past: (PfRow & { result: string | null })[];
+};
+export type PfRow = { seq: number; event_ref: string; sport: string; competition: string; home: string | null; away: string | null; event_date: string; model: string; issued_at: string; probs: PfProbs; abstain_reason: string | null; market: (Record<string, number | string> | null); hash: string };
