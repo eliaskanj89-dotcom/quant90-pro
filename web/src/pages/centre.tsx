@@ -248,6 +248,7 @@ export function ModelRecordPage() {
     <div className="space-y-5">
       <PageHeader title="Model versus market" sub={`Top-five leagues, ${r.matches?.toLocaleString()} matches tested from ${r.test_from}. Run ${r.created_at ? when(r.created_at) : ""}.`} />
       <Notice title="Plain reading">{r.headline} A positive gap means the model was less accurate than the closing market. On this evidence the market is a better forecaster than our models, so none of them is offered as a source of profit.</Notice>
+      {r.warnings?.map((w) => <Notice key={w} tone="warn" title="Data-quality warning">{w}</Notice>)}
       <DataTable data={r.models!} columns={cols} />
       <Panel title="Hypothetical bets with fixed rules (no real money)">
         <table className="w-full text-sm"><thead className="text-left text-xs text-muted"><tr><th className="pb-1 font-medium">Model</th><th className="pb-1 text-right font-medium">Bets</th><th className="pb-1 text-right font-medium">Return per unit staked (95% interval)</th></tr></thead>

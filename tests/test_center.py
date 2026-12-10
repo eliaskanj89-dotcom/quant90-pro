@@ -119,3 +119,15 @@ def test_same_match_from_two_football_sources_is_listed_once(env):
     c = TestClient(env, base_url="http://testserver")
     names = sorted(e["home"] for e in c.get(f"/api/events?day={TODAY.isoformat()}").json()["events"])
     assert names == ["Alpha FC", "Gamma"]  # the 0-0 duplicate is dropped, the genuinely different 3-1 stays
+
+
+def test_model_record_flags_suspicious_identical_scores(env):
+    from quant90.storage.db import BacktestRun
+    same = {"log_loss": 0.98, "brier": 0.58, "rps": 0.2, "n": 10}
+    with deps.factory()() as s:
+        s.add(BacktestRun(created_at=datetime.now(timezone.utc), config={"comps": ["E0"], "test_from": "2014/15"},
+                          summary={"n_common": 10, "accuracy": {"all": {"a": same, "b": dict(same), "market_close": {**same, "log_loss": 0.95}}},
+                                   "vs_market": {"all": {}}, "paper_bets": {}}))
+        s.commit()
+    r = TestClient(env, base_url="http://testserver").get("/api/model-record").json()
+    assert r["available"] and len(r["warnings"]) == 1 and "a, b" in r["warnings"][0]

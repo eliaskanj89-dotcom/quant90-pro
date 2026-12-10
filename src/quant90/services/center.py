@@ -409,7 +409,16 @@ def model_record(session: Session) -> dict:
                      "verdict": ("market better" if g and g["market_beats_model"] else "model better" if g and g["model_beats_market"] else "no clear difference") if g else "reference"})
     bets = {m: {"n_bets": v["all"]["n_bets"], "roi": round(v["all"]["roi"], 4), "roi_ci95": [round(x, 4) for x in v["all"]["roi_ci"]]}
             for m, v in pb.items() if isinstance(v, dict) and "all" in v and v["all"].get("roi") is not None}
-    return {"available": True, "run_id": run.id, "created_at": run.created_at.isoformat(), "scope": run.config.get("comps"),
+    warnings = []
+    dup: dict[tuple, list[str]] = {}
+    for r in rows:
+        if r["model"] not in ("market_close", "market_pre"):
+            dup.setdefault((r["log_loss"], r["brier"]), []).append(r["model"])
+    for names in dup.values():
+        if len(names) > 1:
+            warnings.append(f"{', '.join(names)} report identical log-loss and Brier scores. Different models should not match to four decimals, "
+                            "so treat these rows as unverified until the backtest is re-checked.")
+    return {"available": True, "warnings": warnings, "run_id": run.id, "created_at": run.created_at.isoformat(), "scope": run.config.get("comps"),
             "test_from": run.config.get("test_from"), "matches": s.get("n_common"), "models": rows, "paper_bets": bets,
             "headline": "Lower log-loss is better. Models are compared with the closing market on the same matches.",
             "paper_note": "Paper bets are hypothetical, at observed prices, with fixed rules decided in advance. No real money."}

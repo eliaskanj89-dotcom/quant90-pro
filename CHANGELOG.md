@@ -102,3 +102,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - FastAPI API, auth, server-side VIP gating, admin publication workflow, append-only published record and settlement.
 - React/TypeScript web app: public site, member dashboard, admin workspace.
 - Stripe test-mode handlers (inactive). Docs 11 (data rights and legal) and 12 (install, deploy, tests, costs, limitations).
+
+## Competitor benchmark and event centre
+- Event centre (grouped scoreboard, day stepper, sport/competition/team filters), event pages (summary, form, head-to-head, market, forecast), team pages, public model-versus-market page with data-quality warning.
+- Docs 13: competitor feature matrix with source links, what was adopted, remaining gaps.
