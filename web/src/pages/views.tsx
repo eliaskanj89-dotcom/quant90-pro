@@ -90,7 +90,7 @@ export function PickPage() {
         <h1 className="mt-1 text-2xl font-semibold">{p.title}</h1>
         <p className="mt-1 text-sm text-muted">{p.event_name} · scheduled {p.start_time ?? "TBC"} {p.event_date ?? ""} · published <span className="num">{when(p.published_at)}</span></p></div>
       <div className="grid gap-5 md:grid-cols-2">
-        <Panel title="Observed (facts)" right={<Badge tone="neutral">Source: {p.observed.odds_source ?? "n/a"}</Badge>}>
+        <Panel title="The play" right={<Badge tone="neutral">Source: {p.observed.odds_source ?? "n/a"}</Badge>}>
           <dl className="grid grid-cols-2 gap-4"><Stat label="Selection" value={`${p.observed.selection ? label(p.observed.selection) : "Combined"}${p.observed.line != null ? ` ${p.observed.line}` : ""}`} />
             <Stat label="Observed odds" value={p.observed.odds.toFixed(2)} hint={`captured ${when(p.observed.odds_captured_at)}`} /></dl>
           {p.observed.legs.length > 0 && <table className="mt-4 w-full text-sm"><tbody>{p.observed.legs.map((l, i) => <tr key={i} className="border-t border-line"><td className="py-1.5">{l.event_name}</td><td className="text-muted">{label(l.market)} {l.selection}</td><td className="num text-right">{Number(l.odds).toFixed(2)}</td></tr>)}</tbody></table>}
@@ -102,7 +102,7 @@ export function PickPage() {
           {p.validation_note && <p className="mt-4 text-sm text-muted"><span className="font-medium text-ink">Validation: </span>{p.validation_note}</p>}
         </Panel>
       </div>
-      <Panel title="Research rationale"><p className="whitespace-pre-line text-sm leading-6">{p.rationale}</p><p className="mt-3 text-xs text-muted">Sources: {p.sources.join(", ")}</p></Panel>
+      {p.rationale && <Panel title="Analysis"><p className="whitespace-pre-line text-sm leading-6">{p.rationale}</p>{p.sources.length > 0 && <p className="mt-3 text-xs text-muted">Sources: {p.sources.join(", ")}</p>}</Panel>}
       <Panel title="Settlement"><div className="flex flex-wrap items-center gap-4"><OutcomeBadge o={p.settlement?.outcome} />
         {p.settlement?.profit_units != null && <span className="num text-sm">{units(p.settlement.profit_units)} at the originally observed odds</span>}
         {p.settlement?.closing_odds && <span className="num text-sm text-muted">closing price {p.settlement.closing_odds.toFixed(2)}</span>}

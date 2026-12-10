@@ -73,6 +73,7 @@ class ResearchEntry(Base):
     market: Mapped[str | None] = mapped_column(String(20))  # h2h | total | spread | parlay
     selection: Mapped[str | None] = mapped_column(String(60))
     line: Mapped[float | None] = mapped_column(Float)
+    units: Mapped[float] = mapped_column(Float, default=1.0)  # hypothetical stake in units
     observed_odds: Mapped[float | None] = mapped_column(Float)  # decimal, as observed (fact)
     odds_source: Mapped[str | None] = mapped_column(String(80))
     odds_captured_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

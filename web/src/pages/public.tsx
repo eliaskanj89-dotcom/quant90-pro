@@ -66,7 +66,7 @@ export function Pricing() {
           <Panel key={p.name} title={p.name} right={p.vip ? <Badge tone="accent">Full access</Badge> : undefined}>
             <p className="num text-3xl font-semibold">{p.price}<span className="text-sm font-normal text-muted"> / month</span></p>
             <ul className="mt-4 space-y-2 text-sm">{p.feat.map(([t, f, v]) => <li key={t} className="flex gap-2">{(p.vip ? v : f) ? <Check className="mt-0.5 h-4 w-4 shrink-0 text-pos" aria-hidden /> : <X className="mt-0.5 h-4 w-4 shrink-0 text-muted" aria-hidden />}<span className={!p.vip || f ? "" : "text-ink"}>{t}</span></li>)}</ul>
-            <div className="mt-5">{p.vip ? (config?.payments_enabled && config.paid_content_enabled ? <CheckoutButton /> : <Button disabled className="w-full">VIP not yet available</Button>) : <LinkButton to={me ? "/app/today" : "/register"} variant="primary" className="w-full">{me ? "Open dashboard" : "Create free account"}</LinkButton>}</div>
+            <div className="mt-5">{p.vip ? (config?.payments_enabled && config.paid_content_enabled ? <CheckoutButton /> : <Button disabled className="w-full">VIP not yet available</Button>) : <LinkButton to={me ? "/" : "/register"} variant="primary" className="w-full">{me ? "Open dashboard" : "Create free account"}</LinkButton>}</div>
           </Panel>))}
       </div>
       <p className="mt-6 max-w-2xl text-sm text-muted">Membership buys access to published research. It does not buy a promise of results; read the <Link className="text-accent underline" to="/track-record">track record</Link> and the <Link className="text-accent underline" to="/methodology">methodology</Link> first. 18+ only.</p>
@@ -90,7 +90,7 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
   const [f, setF] = useState({ email: "", password: "", display_name: "", date_of_birth: "", country: "GB", confirm_age: false, accept_terms: false });
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
-  if (me) return <Navigate to={me.role === "admin" ? "/admin" : "/app/today"} replace />;
+  if (me) return <Navigate to={me.role === "admin" ? "/admin" : "/"} replace />;
   const set = (k: string, v: string | boolean) => setF((s) => ({ ...s, [k]: v }));
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setErr(""); setBusy(true);
@@ -98,7 +98,7 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
       const body = mode === "login" ? { email: f.email, password: f.password } : { ...f, country: f.country === "OT" ? "XX" : f.country, display_name: f.display_name || null };
       const u = await api<Me>(`/api/auth/${mode}`, { method: "POST", json: body });
       await refresh();
-      nav(u.role === "admin" ? "/admin" : (loc.state as { from?: string } | null)?.from ?? "/app/today");
+      nav(u.role === "admin" ? "/admin" : (loc.state as { from?: string } | null)?.from ?? "/");
     } catch (x) { setErr(x instanceof ApiError ? x.message : "Something went wrong"); } finally { setBusy(false); }
   };
   return (

@@ -37,19 +37,23 @@ export type Plan = { code: string; name: string; price_cents: number; currency: 
 export type Config = { site_name: string; plans: Plan[]; min_age: number; payments_enabled: boolean; paid_content_enabled: boolean; registration_open: boolean; demo_mode: boolean; helpline: string };
 export type Me = { id: string; email: string; display_name: string | null; role: "member" | "admin"; plan: string; subscription_status: string; current_period_end: string | null; vip_access: boolean; notify_new_research: boolean };
 export type SportEvent = { id: string; sport: string; competition: string; season: string; stage: string | null; date: string; start_local: string | null; start_tz: string | null; name: string | null; home: string | null; away: string | null; home_score: number | null; away_score: number | null; status: string; source: string; retrieved_at: string; freshness: string };
-export type Settlement = { outcome: string; profit_units?: number; settled_at?: string; closing_odds?: number | null; corrected?: boolean };
+export type Settlement = { outcome: string; profit_units?: number; net_units?: number; settled_at?: string; closing_odds?: number | null; corrected?: boolean; settled_by?: string };
+export type PickStatus = { status: string; reasons: string[]; legs_final?: number | null; legs_total?: number | null };
 export type Pick = {
   id: string; seq: number; kind: string; tier: "free" | "vip"; sport: string; competition: string; published_at: string; is_demo: boolean; locked: boolean;
   event_name?: string; start_time?: string | null; event_date?: string | null; market?: string | null; settlement?: Settlement;
+  title?: string; units?: number; odds?: number; status?: PickStatus; rationale?: string; observed?: Observed;
 };
+type Observed = { selection: string | null; line: number | null; odds: number; odds_source: string | null; odds_captured_at: string | null; legs: { event_name: string; market: string; selection: string; odds: number; line?: number }[]; stats: { label: string; value: string | number; source?: string }[] };
 export type PickDetail = Pick & {
   title: string;
-  observed: { selection: string | null; line: number | null; odds: number; odds_source: string | null; odds_captured_at: string | null; legs: { event_name: string; market: string; selection: string; odds: number; line?: number }[]; stats: { label: string; value: string | number; source?: string }[] };
+  observed: Observed;
   model_estimate: { name: string | null; probability: number; interval: [number | null, number | null] } | null;
   rationale: string; sources: string[]; validation_note: string | null; record_hash: string;
 };
-type Group = { published: number; settled: number; pending: number; void: number; wins: number; losses: number; pushes: number; hit_rate: number | null; units_profit: number; roi: number | null; max_drawdown_units: number; closing_line_comparison: { n: number; mean_price_vs_close: number | null; note: string } };
-export type Tracker = { overall: Group; roi_interval_95: [number, number] | null; by_sport: Record<string, Group>; by_market: Record<string, Group>; equity_curve: { t: string; units: number }[]; validation: { min_settled_for_any_claim: number; settled: number; edge_claim_permitted: boolean; statement: string }; basis: string; includes_demo: boolean };
+type Group = { won: number; half_won: number; lost: number; half_lost: number; win_rate: number | null; settled_units: number; published: number; settled: number; pending: number; void: number; wins: number; losses: number; pushes: number; hit_rate: number | null; units_profit: number; roi: number | null; max_drawdown_units: number; closing_line_comparison: { n: number; mean_price_vs_close: number | null; note: string } };
+export type PeriodRow = { period: string; settled: number; won: number; lost: number; units: number; staked: number; roi: number | null };
+export type Tracker = { by_kind: Record<string, Group>; periods: { daily: PeriodRow[]; weekly: PeriodRow[]; monthly: PeriodRow[] }; overall: Group; roi_interval_95: [number, number] | null; by_sport: Record<string, Group>; by_market: Record<string, Group>; equity_curve: { t: string; units: number }[]; validation: { min_settled_for_any_claim: number; settled: number; edge_claim_permitted: boolean; statement: string }; basis: string; includes_demo: boolean };
 
 export const money = (cents: number, cur = "USD") => new Intl.NumberFormat("en-US", { style: "currency", currency: cur, minimumFractionDigits: cents % 100 ? 2 : 0 }).format(cents / 100);
 export const pct = (v: number | null | undefined, d = 1) => (v == null ? "n/a" : `${(v * 100).toFixed(d)}%`);

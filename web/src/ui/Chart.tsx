@@ -17,7 +17,7 @@ export default function EquityChart({ points, height = 260 }: { points: { t: str
       if (disposed || !el.current) return;
       chart.current?.dispose();
       const c = (chart.current = init(el.current, undefined, { renderer: "canvas" }));
-      const ink = dark ? "#98a2ae" : "#5b6470", line = dark ? "#333a42" : "#d9dde2", accent = dark ? "#5b92f5" : "#1f5fd6";
+      const ink = dark ? "#98a2ae" : "#5b6470", line = dark ? "#333a42" : "#d9dde2", accent = dark ? "#4cc596" : "#0b6b4a";
       c.setOption({
         animation: false, grid: { left: 44, right: 12, top: 12, bottom: 28 },
         tooltip: { trigger: "axis", valueFormatter: (v: number) => `${v >= 0 ? "+" : ""}${Number(v).toFixed(2)} units` },

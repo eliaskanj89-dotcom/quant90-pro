@@ -56,7 +56,7 @@ def seed_demo(session: Session, n_settled: int = 36) -> dict:
         fair = devig([ml["home"], ml["away"]], "power")[0 if side == "home" else 1]
         e = ResearchEntry(kind="pick", title=f"DEMO: {ev.away} at {ev.home}, moneyline {side}", event_id=ev.id, sport=ev.sport,
                           competition=ev.competition, event_name=f"{ev.away} at {ev.home}", start_time=ev.start_local,
-                          market="h2h", selection=side, observed_odds=ml[side], odds_source="nflverse (closing line)",
+                          market="h2h", selection=side, units=[1.0, 1.0, 2.0, 0.5, 1.0, 1.5][i % 6], observed_odds=ml[side], odds_source="nflverse (closing line)",
                           odds_captured_at=datetime.combine(ev.event_date, datetime.min.time(), timezone.utc),
                           model_name="market_implied (demo)", model_prob=float(fair), prob_low=float(fair) - 0.06,
                           prob_high=float(fair) + 0.06, rationale=DEMO_NOTE + " The probability shown is the de-vigged market "
@@ -91,6 +91,38 @@ def seed_demo(session: Session, n_settled: int = 36) -> dict:
         session.flush()
         P.approve(session, e.id, admin)
         P.publish(session, e.id, admin, now - timedelta(days=29))
+    # open plays on real upcoming events so the "Today" page has content; the price is illustrative and labelled
+    ups = session.execute(select(SportEvent).where(SportEvent.status == "scheduled", SportEvent.event_date >= date.today(),
+                                                   SportEvent.home.is_not(None)).order_by(SportEvent.event_date).limit(6)).scalars().all()
+    for j, ev in enumerate(ups[:4]):
+        side = "home" if j % 2 == 0 else "away"
+        e = ResearchEntry(kind="pick", title=f"DEMO: {ev.home if side == 'home' else ev.away} to win", event_id=ev.id, sport=ev.sport,
+                          competition=ev.competition, event_name=f"{ev.home} v {ev.away}", start_time=ev.start_local, market="h2h",
+                          selection=side, units=[1.0, 2.0, 1.0, 0.5][j], observed_odds=[1.91, 2.2, 1.77, 2.5][j],
+                          odds_source="demo (illustrative price, not a real quote)", odds_captured_at=now,
+                          rationale=(DEMO_NOTE + " The price is illustrative." if j % 2 == 0 else ""), sources=["stored fixture"] if j % 2 == 0 else [],
+                          tier="free" if j in (0, 3) else "vip", status="draft", is_demo=True, created_by=admin.id, created_at=now,
+                          updated_at=now)
+        session.add(e)
+        session.flush()
+        P.approve(session, e.id, admin)
+        P.publish(session, e.id, admin, now - timedelta(minutes=30 * (j + 1)))
+    if len(ups) >= 2 and rows:
+        legs = []
+        done = rows[0]
+        ml = {l.selection: l.odds_decimal for l in session.execute(select(SportEventLine).where(
+            SportEventLine.event_id == done.id, SportEventLine.market == "moneyline", SportEventLine.phase == "closing")).scalars()}
+        if "home" in ml:
+            legs.append({"event_id": done.id, "event_name": f"{done.away} at {done.home}", "market": "h2h", "selection": "home", "odds": ml["home"]})
+            legs.append({"event_id": ups[-1].id, "event_name": f"{ups[-1].home} v {ups[-1].away}", "market": "h2h", "selection": "home", "odds": 1.85})
+            e = ResearchEntry(kind="parlay", title="DEMO: two-leg parlay, one leg still to play", sport=done.sport, competition=done.competition,
+                              event_name="Two-leg combination", market="parlay", legs=legs, units=1.0, observed_odds=P.combined_odds(legs),
+                              odds_source="demo (illustrative)", odds_captured_at=now, rationale=DEMO_NOTE, sources=["stored fixtures"],
+                              tier="vip", status="draft", is_demo=True, created_by=admin.id, created_at=now, updated_at=now)
+            session.add(e)
+            session.flush()
+            P.approve(session, e.id, admin)
+            P.publish(session, e.id, admin, now - timedelta(hours=1))
     # upcoming scheduled event, as a draft awaiting approval and one approved/scheduled
     up = session.execute(select(SportEvent).where(SportEvent.status == "scheduled", SportEvent.event_date >= date.today())
                          .order_by(SportEvent.event_date).limit(2)).scalars().all()

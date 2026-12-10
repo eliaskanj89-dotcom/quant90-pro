@@ -108,7 +108,7 @@ export function Research() {
 
 // ---------------------------------------------------------------- research entries
 type Entry = { id: string; kind: string; title: string; status: string; tier: string; sport: string; competition: string; event_name: string; market: string | null; selection: string | null; line: number | null; observed_odds: number | null; odds_source: string | null; odds_captured_at: string | null; model_name: string | null; model_prob: number | null; prob_low: number | null; prob_high: number | null; rationale: string; sources: string[] | null; legs: unknown[] | null; scheduled_for: string | null; validation_note: string | null; event_id: string | null; start_time: string | null; is_demo: boolean; problems: string[]; reject_reason?: string | null };
-const blank = { kind: "pick", title: "", event_id: "", sport: "", competition: "", event_name: "", start_time: "", market: "h2h", selection: "", line: "", observed_odds: "", odds_source: "", odds_captured_at: "", model_name: "", model_prob: "", prob_low: "", prob_high: "", rationale: "", sources: "", legs: "", tier: "vip", validation_note: "" };
+const blank = { kind: "pick", title: "", event_id: "", sport: "", competition: "", event_name: "", start_time: "", market: "h2h", selection: "", line: "", units: "1", observed_odds: "", odds_source: "", odds_captured_at: "", model_name: "", model_prob: "", prob_low: "", prob_high: "", rationale: "", sources: "", legs: "", tier: "vip", validation_note: "" };
 type Form = typeof blank;
 const num = (s: string) => (s.trim() === "" ? null : Number(s));
 const iso = (s: string) => (s ? new Date(s).toISOString() : null);
@@ -127,12 +127,12 @@ export function Entries() {
   });
   const save = useMutation({
     mutationFn: ({ id, f }: { id: string | null; f: Form }) => {
-      const body = { ...f, event_id: f.event_id || null, start_time: f.start_time || null, selection: f.selection || null, line: num(f.line), observed_odds: num(f.observed_odds), odds_source: f.odds_source || null, odds_captured_at: iso(f.odds_captured_at), model_name: f.model_name || null, model_prob: num(f.model_prob), prob_low: num(f.prob_low), prob_high: num(f.prob_high), sources: f.sources.split("\n").map((s) => s.trim()).filter(Boolean), legs: f.legs.trim() ? JSON.parse(f.legs) : null, validation_note: f.validation_note || null, market: f.kind === "parlay" ? "parlay" : f.market || null };
+      const body = { ...f, event_id: f.event_id || null, start_time: f.start_time || null, selection: f.selection || null, line: num(f.line), units: num(f.units) ?? 1, observed_odds: num(f.observed_odds), odds_source: f.odds_source || null, odds_captured_at: iso(f.odds_captured_at), model_name: f.model_name || null, model_prob: num(f.model_prob), prob_low: num(f.prob_low), prob_high: num(f.prob_high), sources: f.sources.split("\n").map((s) => s.trim()).filter(Boolean), legs: f.legs.trim() ? JSON.parse(f.legs) : null, validation_note: f.validation_note || null, market: f.kind === "parlay" ? "parlay" : f.market || null };
       return api(A(id ? `/entries/${id}` : "/entries"), { method: id ? "PUT" : "POST", json: body });
     },
     onSuccess: () => { setEdit(null); setMsg(null); refresh(); }, onError: (e) => setMsg(errText(e)),
   });
-  const toForm = (e: Entry): Form => ({ ...blank, kind: e.kind, title: e.title, event_id: e.event_id ?? "", sport: e.sport, competition: e.competition, event_name: e.event_name, start_time: e.start_time ?? "", market: e.market ?? "h2h", selection: e.selection ?? "", line: e.line?.toString() ?? "", observed_odds: e.observed_odds?.toString() ?? "", odds_source: e.odds_source ?? "", odds_captured_at: e.odds_captured_at?.slice(0, 16) ?? "", model_name: e.model_name ?? "", model_prob: e.model_prob?.toString() ?? "", prob_low: e.prob_low?.toString() ?? "", prob_high: e.prob_high?.toString() ?? "", rationale: e.rationale, sources: (e.sources ?? []).join("\n"), legs: e.legs ? JSON.stringify(e.legs, null, 1) : "", tier: e.tier, validation_note: e.validation_note ?? "" });
+  const toForm = (e: Entry): Form => ({ ...blank, kind: e.kind, title: e.title, event_id: e.event_id ?? "", sport: e.sport, competition: e.competition, event_name: e.event_name, start_time: e.start_time ?? "", market: e.market ?? "h2h", selection: e.selection ?? "", line: e.line?.toString() ?? "", units: (e as Entry & { units?: number }).units?.toString() ?? "1", observed_odds: e.observed_odds?.toString() ?? "", odds_source: e.odds_source ?? "", odds_captured_at: e.odds_captured_at?.slice(0, 16) ?? "", model_name: e.model_name ?? "", model_prob: e.model_prob?.toString() ?? "", prob_low: e.prob_low?.toString() ?? "", prob_high: e.prob_high?.toString() ?? "", rationale: e.rationale, sources: (e.sources ?? []).join("\n"), legs: e.legs ? JSON.stringify(e.legs, null, 1) : "", tier: e.tier, validation_note: e.validation_note ?? "" });
   const set = (k: keyof Form) => (ev: { target: { value: string } }) => setEdit((s) => s && { ...s, f: { ...s.f, [k]: ev.target.value } });
   const tone = (s: string) => (s === "published" ? "pos" : s === "rejected" ? "neg" : s === "draft" ? "neutral" : "warn") as "pos" | "neg" | "warn" | "neutral";
   const next: Record<string, [string, string][]> = { draft: [["submit", "Submit for review"]], in_review: [["approve", "Approve"], ["reject", "Reject"]], approved: [["schedule", "Schedule"], ["publish", "Publish now"]], scheduled: [["publish", "Publish now"]], rejected: [["submit", "Resubmit"]] };
@@ -182,7 +182,8 @@ export function Entries() {
               <Field label="Line"><Input inputMode="decimal" value={edit.f.line} onChange={set("line")} /></Field>
             </div>}
             {edit.f.kind === "parlay" && <Field label="Legs (JSON)" hint='[{"event_id":"…","event_name":"…","market":"h2h","selection":"home","odds":1.9}, …] – at least two different events.'><Textarea value={edit.f.legs} onChange={set("legs")} /></Field>}
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-4 gap-3">
+              <Field label="Hypothetical units"><Input inputMode="decimal" value={edit.f.units} onChange={set("units")} /></Field>
               <Field label="Observed odds (decimal)"><Input inputMode="decimal" value={edit.f.observed_odds} onChange={set("observed_odds")} /></Field>
               <Field label="Odds source"><Input value={edit.f.odds_source} onChange={set("odds_source")} /></Field>
               <Field label="Captured at"><Input type="datetime-local" value={edit.f.odds_captured_at} onChange={set("odds_captured_at")} /></Field>
@@ -213,18 +214,20 @@ export function Record() {
   const [fix, setFix] = useState<{ id: string; outcome: string; reason: string } | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const settle = useMutation({ mutationFn: () => api<{ settled: number }>(A("/settle"), { method: "POST" }), onSuccess: () => qc.invalidateQueries({ queryKey: ["a-picks"] }) });
-  const correct = useMutation({ mutationFn: (f: NonNullable<typeof fix>) => api(A(`/picks/${f.id}/correct`), { method: "POST", json: { outcome: f.outcome, reason: f.reason } }), onSuccess: () => { setFix(null); setMsg(null); qc.invalidateQueries({ queryKey: ["a-picks"] }); }, onError: (e) => setMsg(errText(e)) });
+  const correct = useMutation({ mutationFn: (f: NonNullable<typeof fix>) => api(A(`/picks/${f.id}/correct`), { method: "POST", json: { outcome: f.outcome, reason: f.reason } }), onSuccess: () => { setFix(null); setMsg(null); qc.invalidateQueries({ queryKey: ["a-picks"] }); qc.invalidateQueries({ queryKey: ["a-review"] }); }, onError: (e) => setMsg(errText(e)) });
+  const rq = useQuery({ queryKey: ["a-review"], queryFn: () => api<{ queue: { pick_id: string; seq: number; event_name: string; reasons: string[] }[] }>(A("/review-queue")) });
   const cols = col<PickDetail>((h) => h.columns([
     h.accessor("seq", { header: "#" }), h.accessor("published_at", { header: "Published", cell: (i) => <span className="num text-muted">{when(i.getValue())}</span> }),
     h.accessor("title", { header: "Selection" }), h.accessor("tier", { header: "Access" }),
     h.accessor((r) => r.settlement?.outcome ?? "", { id: "o", header: "Outcome", cell: (i) => <><OutcomeBadge o={i.row.original.settlement?.outcome} />{i.row.original.settlement?.corrected && <Badge tone="warn">Corrected</Badge>}</> }),
-    h.display({ id: "fix", header: "", cell: (i) => i.row.original.settlement ? <Button variant="ghost" onClick={(ev) => { ev.stopPropagation(); setFix({ id: i.row.original.id, outcome: "void", reason: "" }); }}>Correct</Button> : null }),
+    h.display({ id: "fix", header: "", cell: (i) => <Button variant="ghost" onClick={(ev) => { ev.stopPropagation(); setFix({ id: i.row.original.id, outcome: "void", reason: "" }); }}>{i.row.original.settlement?.outcome === "pending" ? "Settle manually" : "Correct"}</Button> }),
   ]));
   return (
     <div className="space-y-4">
       <PageHeader title="Published record" sub="Append-only. Settled records cannot be edited or deleted; a correction adds a new row with a reason and an audit entry." actions={<Button onClick={() => settle.mutate()} disabled={settle.isPending}>Run settlement</Button>} />
       {chain.data && <Notice tone={chain.data.intact ? "info" : "neg"} title={chain.data.intact ? "Hash chain intact" : "Hash chain BROKEN"}>{chain.data.records} records verified{chain.data.first_bad_seq != null && <> · first bad record #{chain.data.first_bad_seq}</>}.</Notice>}
       {settle.data && <p className="text-sm text-muted" role="status">Settled {settle.data.settled} selection(s).</p>}
+      {rq.data && rq.data.queue.length > 0 && <Notice tone="warn" title={`${rq.data.queue.length} selection(s) need manual review`}><ul className="mt-1 list-disc pl-4">{rq.data.queue.map((r) => <li key={r.pick_id}>#{r.seq} {r.event_name}: {r.reasons.join("; ")}. <button className="text-accent underline" onClick={() => setFix({ id: r.pick_id, outcome: "void", reason: "" })}>Settle manually</button></li>)}</ul></Notice>}
       {q.isLoading ? <Loading /> : q.error ? <ErrorNote error={q.error} /> : <DataTable data={q.data!.picks} columns={cols} />}
       <TrackerView />
       <Dialog open={!!fix} onOpenChange={(o) => !o && setFix(null)} title="Correct a settlement">

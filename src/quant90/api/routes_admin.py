@@ -90,6 +90,7 @@ class EntryIn(BaseModel):
     market: str | None = None
     selection: str | None = None
     line: float | None = None
+    units: float = Field(1.0, gt=0, le=100)
     observed_odds: float | None = None
     odds_source: str | None = None
     odds_captured_at: datetime | None = None
@@ -206,6 +207,11 @@ class CorrectIn(BaseModel):
 def correct(pick_id: str, body: CorrectIn, admin: AppUser = Depends(require_admin), session: Session = Depends(get_session)):
     st = _commit(session, P.correct_settlement, session, pick_id, admin, body.outcome, body.reason)
     return {"settlement_id": st.id, "outcome": st.outcome, "supersedes": st.supersedes_id}
+
+
+@router.get("/review-queue")
+def review_queue(session: Session = Depends(get_session)):
+    return {"queue": P.review_queue(session)}
 
 
 @router.post("/settle")

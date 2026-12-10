@@ -1,11 +1,11 @@
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useEffect } from "react";
-import { AdminLayout, MemberLayout, PublicLayout } from "./layouts/Layouts";
+import { AdminLayout, SiteLayout } from "./layouts/Layouts";
 import * as Admin from "./pages/admin";
-import * as Member from "./pages/member";
+import * as Site from "./pages/site";
 import * as Pub from "./pages/public";
 import { PickPage } from "./pages/views";
-import { EventPage, ForecastArchivePage, ModelRecordPage, TeamPage } from "./pages/centre";
+import { EventCenter, EventPage, ForecastArchivePage, ModelRecordPage, TeamPage } from "./pages/centre";
 
 function ScrollTop() {
   const { pathname } = useLocation();
@@ -18,37 +18,27 @@ export function App() {
     <>
       <ScrollTop />
       <Routes>
-        <Route element={<PublicLayout />}>
-          <Route index element={<Pub.Home />} />
-          <Route path="events" element={<Pub.EventsPage />} />
-          <Route path="events/:id" element={<EventPage />} />
-          <Route path="research" element={<Pub.ResearchPage />} />
-          <Route path="parlays" element={<Pub.ParlaysPage />} />
-          <Route path="picks/:id" element={<PickPage />} />
-          <Route path="track-record" element={<Pub.TrackPage />} />
-          <Route path="model-record" element={<ModelRecordPage />} />
-          <Route path="forecast-archive" element={<ForecastArchivePage />} />
-          <Route path="teams/:sport/:name" element={<TeamPage />} />
-          <Route path="membership" element={<Pub.Pricing />} />
-          <Route path="about" element={<Pub.About />} />
-          <Route path="methodology" element={<Pub.Methodology />} />
-          <Route path="login" element={<Pub.AuthPage mode="login" />} />
-          <Route path="register" element={<Pub.AuthPage mode="register" />} />
+        <Route element={<SiteLayout />}>
+          <Route index element={<Site.TodayPage />} />
+          <Route path="parlays" element={<Site.ParlaysPage />} />
+          <Route path="results" element={<Site.ResultsPage />} />
+          <Route path="membership" element={<Site.MembershipPage />} />
+          <Route path="account" element={<Site.AccountRoute />} />
+          <Route path="login" element={<Site.AccountRoute mode="login" />} />
+          <Route path="register" element={<Site.AccountRoute mode="register" />} />
+          <Route path="plays/:id" element={<PickPage />} />
+          <Route path="how-we-count" element={<Site.HowWeCount />} />
           <Route path="faq" element={<Pub.Faq />} />
           <Route path="terms" element={<Pub.Terms />} />
           <Route path="privacy" element={<Pub.Privacy />} />
           <Route path="responsible-gambling" element={<Pub.ResponsibleGambling />} />
         </Route>
-        <Route path="app" element={<MemberLayout />}>
-          <Route index element={<Navigate to="today" replace />} />
-          <Route path="today" element={<Member.Today />} />
-          <Route path="picks" element={<Member.Picks />} />
-          <Route path="parlays" element={<Member.Parlays />} />
-          <Route path="results" element={<Member.Results />} />
-          <Route path="account" element={<Member.Account />} />
-          <Route path="picks/:id" element={<PickPage />} />
+        <Route element={<AdminLayout />}>
+          <Route path="events" element={<EventCenter base="" />} />
           <Route path="events/:id" element={<EventPage />} />
           <Route path="teams/:sport/:name" element={<TeamPage />} />
+          <Route path="model-record" element={<ModelRecordPage />} />
+          <Route path="forecast-archive" element={<ForecastArchivePage />} />
         </Route>
         <Route path="admin" element={<AdminLayout />}>
           <Route index element={<Admin.Overview />} />
@@ -62,6 +52,7 @@ export function App() {
           <Route path="automation" element={<Admin.Automation />} />
           <Route path="audit" element={<Admin.Audit />} />
         </Route>
+        <Route path="app/*" element={<Navigate to="/" replace />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </>

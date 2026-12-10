@@ -50,10 +50,10 @@ def compliance_problems(e: ResearchEntry) -> list[str]:
     text = " ".join(filter(None, [e.title, e.rationale, e.validation_note]))
     if m := BANNED.search(text):
         p.append(f"wording promises or implies a certain outcome: '{m.group(0)}'")
-    if not (e.rationale or "").strip():
-        p.append("a research rationale is required")
-    if not e.sources:
-        p.append("at least one data source must be listed")
+    if (e.rationale or "").strip() and not e.sources:
+        p.append("an explanation needs at least one listed data source")
+    if not e.units or e.units <= 0 or e.units > 100:
+        p.append("hypothetical units must be greater than 0 and at most 100")
     if e.kind in ("pick", "parlay"):
         if e.market not in MARKETS:
             p.append("market must be one of h2h, total, spread, parlay")
@@ -165,7 +165,7 @@ def _hash(prev: str, seq: int, entry_id: str, snapshot: dict, published_at: date
 def snapshot_of(e: ResearchEntry) -> dict:
     snap = {"title": e.title, "kind": e.kind, "tier": e.tier, "sport": e.sport, "competition": e.competition,
             "event_id": e.event_id, "event_name": e.event_name, "start_time": e.start_time, "market": e.market,
-            "selection": e.selection, "line": e.line, "observed_odds": e.observed_odds, "odds_source": e.odds_source,
+            "selection": e.selection, "line": e.line, "units": float(e.units or 1.0), "observed_odds": e.observed_odds, "odds_source": e.odds_source,
             "odds_captured_at": e.odds_captured_at.isoformat() if e.odds_captured_at else None,
             "model": {"name": e.model_name, "probability": e.model_prob, "interval": [e.prob_low, e.prob_high]}
             if e.model_prob is not None else None,
@@ -231,22 +231,44 @@ def verify_chain(session: Session) -> tuple[bool, int, int | None]:
 
 
 # ------------------------------------------------------------------------------ settlement
+NO_DRAW_SPORTS = {"american_football", "basketball", "baseball", "ice_hockey"}
+SUPPORTED_SETTLEMENT = {"h2h", "total", "spread"}
+
+
 def _event_result(session: Session, event_id: str | None, market: str, selection: str, line: float | None):
-    """(Result, detail) for one single-event selection, or None if the event is not final."""
+    """Return (Result, detail) when the event is final, ('postponed', detail) when postponed, ('review', detail)
+    when the data cannot be trusted or the market is unsupported, or None while the event is simply not final."""
     ev = session.get(SportEvent, event_id) if event_id else None
-    if ev is None or ev.status != "completed" or ev.home_score is None or ev.away_score is None:
-        if ev is not None and ev.status in ("cancelled", "abandoned"):
-            return Result.VOID, {"status": ev.status}
+    if market not in SUPPORTED_SETTLEMENT:
+        return "review", {"reason": f"market '{market}' has no automatic settlement rule"}
+    if ev is None:
+        return "review", {"reason": "the selection is not linked to a stored event with an authorised result"}
+    if ev.status in ("cancelled", "abandoned"):
+        return Result.VOID, {"event_status": ev.status}
+    if ev.status == "postponed":
+        return "postponed", {"event_status": ev.status}
+    if ev.status != "completed":
         return None
+    if ev.home_score is None or ev.away_score is None:
+        return "review", {"reason": "event marked final but the score is missing"}
     h, a = int(ev.home_score), int(ev.away_score)
     if market == "h2h":
-        r = settle_1x2(h, a, {"home": "H", "draw": "D", "away": "A"}[selection])
+        if selection not in ("home", "draw", "away"):
+            return "review", {"reason": f"unknown selection '{selection}'"}
+        if selection == "draw" and ev.sport in NO_DRAW_SPORTS:
+            return "review", {"reason": "draw selection on a sport that has no draw market"}
+        if h == a and ev.sport in NO_DRAW_SPORTS:
+            r = Result.PUSH  # tie on a two-way moneyline: stake returned
+        else:
+            r = settle_1x2(h, a, {"home": "H", "draw": "D", "away": "A"}[selection])
     elif market == "total":
+        if line is None or selection not in ("over", "under"):
+            return "review", {"reason": "total needs a line and over/under"}
         r = settle_total(h + a, selection, float(line))
-    elif market == "spread":
-        r = settle_asian_handicap(h, a, selection, float(line))
     else:
-        raise PublishError(f"unsupported market {market}")
+        if line is None or selection not in ("home", "away"):
+            return "review", {"reason": "spread needs a line and a side"}
+        r = settle_asian_handicap(h, a, selection, float(line))
     return r, {"home_score": ev.home_score, "away_score": ev.away_score, "event_status": ev.status}
 
 
@@ -268,40 +290,109 @@ def _next_settle_seq(session: Session) -> int:
     return (session.execute(select(func.max(PickSettlement.seq))).scalar() or 0) + 1
 
 
-def compute_settlement(session: Session, pick: PublishedPick) -> tuple[Result, float, dict] | None:
+STALE_AFTER_DAYS = 3
+
+
+def _leg_outcome(r: Result, lo: float) -> float:
+    """Multiplier of the parlay stake contributed by one leg."""
+    return {Result.WIN: lo, Result.HALF_WIN: 1 + (lo - 1) / 2, Result.PUSH: 1.0, Result.VOID: 1.0,
+            Result.HALF_LOSS: 0.5, Result.LOSS: 0.0}[r]
+
+
+def evaluate_pick(session: Session, pick: PublishedPick, today: date | None = None) -> dict:
+    """Pure evaluation of one published selection from stored results.
+
+    Returns {"state": settled|pending|postponed|partial|review, "result": Result|None, "profit": float|None,
+             "detail": dict, "reasons": [str]}.
+    Rules: a parlay with any lost leg is lost at once (the other legs cannot rescue it); void/pushed legs drop out
+    at price 1.0; half results scale the leg; a parlay with unresolved legs and no lost leg is 'partial' when at
+    least one leg is final, otherwise 'pending'. Anything the data cannot settle reliably is 'review'."""
+    today = today or datetime.now(timezone.utc).date()
     s = pick.snapshot
     odds = float(s["observed_odds"])
     if pick.kind == "pick":
-        res = _event_result(session, pick.event_id, pick.market, s["selection"], s.get("line"))
+        res = _event_result(session, pick.event_id, pick.market or "", s.get("selection") or "", s.get("line"))
         if res is None:
-            return None
+            late = pick.event_date and (today - pick.event_date).days > STALE_AFTER_DAYS
+            if late:
+                return {"state": "review", "result": None, "profit": None, "detail": {},
+                        "reasons": [f"no final result more than {STALE_AFTER_DAYS} days after the event date"]}
+            return {"state": "pending", "result": None, "profit": None, "detail": {}, "reasons": []}
         r, detail = res
-        return r, profit(r, odds), detail
+        if r == "review":
+            return {"state": "review", "result": None, "profit": None, "detail": {}, "reasons": [detail["reason"]]}
+        if r == "postponed":
+            return {"state": "postponed", "result": None, "profit": None, "detail": detail, "reasons": []}
+        return {"state": "settled", "result": r, "profit": profit(r, odds), "detail": detail, "reasons": []}
     if pick.kind == "parlay":
-        total, legs_out = 1.0, []
-        lost = False
+        legs_out, reasons = [], []
+        mult, lost = 1.0, False
+        unresolved = postponed = 0
         for leg in s["legs"]:
             res = _event_result(session, leg["event_id"], leg["market"], leg["selection"], leg.get("line"))
+            base = {"event": leg.get("event_name"), "market": leg["market"], "selection": leg["selection"]}
             if res is None:
-                return None
+                unresolved += 1
+                legs_out.append(base | {"result": "pending"})
+                continue
             r, d = res
-            lo = float(leg["odds"])
-            legs_out.append({"event": leg.get("event_name"), "market": leg["market"], "selection": leg["selection"],
-                             "result": r.value, **d})
+            if r == "review":
+                reasons.append(f"leg '{leg.get('event_name')}': {d['reason']}")
+                legs_out.append(base | {"result": "review"})
+                continue
+            if r == "postponed":
+                postponed += 1
+                legs_out.append(base | {"result": "postponed"})
+                continue
+            legs_out.append(base | {"result": r.value} | d)
             if r == Result.LOSS:
                 lost = True
-            elif r == Result.WIN:
-                total *= lo
-            elif r == Result.HALF_WIN:
-                total *= 1 + (lo - 1) / 2
-            elif r == Result.HALF_LOSS:
-                total *= 0.5
+            mult *= _leg_outcome(r, float(leg["odds"]))
         if lost:
-            return Result.LOSS, -1.0, {"legs": legs_out}
+            return {"state": "settled", "result": Result.LOSS, "profit": -1.0, "detail": {"legs": legs_out}, "reasons": []}
+        if reasons:
+            return {"state": "review", "result": None, "profit": None, "detail": {"legs": legs_out}, "reasons": reasons}
+        done = sum(x["result"] not in ("pending", "postponed") for x in legs_out)
+        if unresolved or postponed:
+            st = "postponed" if postponed and not unresolved else ("partial" if done else "pending")
+            return {"state": st, "result": None, "profit": None, "detail": {"legs": legs_out, "legs_final": done,
+                                                                              "legs_total": len(legs_out)}, "reasons": []}
         if all(x["result"] in ("push", "void") for x in legs_out):
-            return Result.PUSH, 0.0, {"legs": legs_out}
-        return (Result.WIN if total > 1 else Result.LOSS), total - 1.0, {"legs": legs_out}
-    return None  # plain research entries are not settled
+            return {"state": "settled", "result": Result.PUSH, "profit": 0.0, "detail": {"legs": legs_out}, "reasons": []}
+        r = Result.WIN if mult > 1 else (Result.PUSH if abs(mult - 1) < 1e-12 else Result.HALF_LOSS if mult > 0 else Result.LOSS)
+        return {"state": "settled", "result": r, "profit": mult - 1.0, "detail": {"legs": legs_out}, "reasons": []}
+    return {"state": "pending", "result": None, "profit": None, "detail": {}, "reasons": []}
+
+
+def compute_settlement(session: Session, pick: PublishedPick) -> tuple[Result, float, dict] | None:
+    ev = evaluate_pick(session, pick)
+    if ev["state"] != "settled":
+        return None
+    return ev["result"], ev["profit"], ev["detail"]
+
+
+def pick_status(session: Session, pick: PublishedPick) -> dict:
+    """Customer-facing status: settled outcome from the ledger, otherwise pending/postponed/partial/review."""
+    st = current_settlement(session, pick.id)
+    if st is not None:
+        return {"status": st.outcome, "reasons": []}
+    ev = evaluate_pick(session, pick)
+    return {"status": ev["state"], "reasons": ev["reasons"], "legs_final": ev["detail"].get("legs_final"),
+            "legs_total": ev["detail"].get("legs_total")}
+
+
+def review_queue(session: Session) -> list[dict]:
+    """Unsettled selections that need a human: unsupported market, missing score, no event link or stale result."""
+    out = []
+    for p in session.execute(select(PublishedPick).where(~PublishedPick.id.in_(select(PickSettlement.pick_id)))
+                             .order_by(PublishedPick.seq)).scalars():
+        if p.kind not in ("pick", "parlay"):
+            continue
+        ev = evaluate_pick(session, p)
+        if ev["state"] == "review":
+            out.append({"pick_id": p.id, "seq": p.seq, "event_name": p.event_name, "published_at": p.published_at.isoformat(),
+                        "reasons": ev["reasons"]})
+    return out
 
 
 def settle_pick(session: Session, pick: PublishedPick) -> PickSettlement | None:

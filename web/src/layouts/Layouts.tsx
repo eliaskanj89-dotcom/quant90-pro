@@ -1,6 +1,6 @@
-import { CalendarDays, CircleUser, LayoutDashboard, ListChecks, Layers, Moon, Sun, Trophy, Users, Settings2, Activity, ScrollText, Database, FlaskConical, BadgeDollarSign, FileCheck2, Menu, X } from "lucide-react";
+import { CalendarDays, CircleUser, LayoutDashboard, Layers, Moon, Sun, Trophy, Users, Settings2, Activity, ScrollText, Database, FlaskConical, BadgeDollarSign, FileCheck2, Menu } from "lucide-react";
 import { useState } from "react";
-import { Link, NavLink, Navigate, Outlet, useLocation } from "react-router-dom";
+import { Link, NavLink, Navigate, Outlet } from "react-router-dom";
 import { Badge, Button, LinkButton, cx } from "../ui";
 import { useSession, useTheme } from "../lib/session";
 
@@ -23,76 +23,49 @@ function DemoBanner() {
   return <div className="border-b border-warn/50 bg-warn/10 px-4 py-1.5 text-center text-xs font-medium text-warn">DEMO DATA: members, selections and results shown here are illustrative, not real selections and not a track record.</div>;
 }
 
-export function PublicLayout() {
+const siteNav = [["/", "Today's plays", CalendarDays, true], ["/parlays", "Parlays", Layers], ["/results", "Results", Trophy], ["/membership", "Membership", BadgeDollarSign], ["/account", "Account", CircleUser]] as const;
+
+export function SiteLayout() {
   const { me, config } = useSession();
-  const [open, setOpen] = useState(false);
-  const nav = [["/events", "Events"], ["/research", "Research"], ["/parlays", "Parlays"], ["/track-record", "Track record"], ["/membership", "Membership"], ["/methodology", "Methodology"]];
-  return (
-    <div className="flex min-h-dvh flex-col">
-      <DemoBanner />
-      <header className="sticky top-0 z-30 border-b border-line bg-surface/95 backdrop-blur-sm">
-        <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4">
-          <Logo />
-          <nav className="hidden items-center gap-1 lg:flex" aria-label="Main">{nav.map(([to, t]) => <NavLink key={to} to={to} className={link}>{t}</NavLink>)}</nav>
-          <div className="ml-auto flex items-center gap-2">
-            <ThemeToggle />
-            {me ? <LinkButton to={me.role === "admin" ? "/admin" : "/app/today"} variant="primary">Open dashboard</LinkButton>
-              : <><LinkButton to="/login" variant="ghost" className="hidden sm:inline-flex">Log in</LinkButton><LinkButton to="/register" variant="primary">Join free</LinkButton></>}
-            <button className="grid h-9 w-9 place-items-center rounded-md text-muted hover:bg-raised lg:hidden" aria-label="Menu" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}</button>
-          </div>
-        </div>
-        {open && <nav className="border-t border-line px-4 py-2 lg:hidden" aria-label="Mobile">{nav.map(([to, t]) => <NavLink key={to} to={to} onClick={() => setOpen(false)} className={({ isActive }) => cx("block rounded-md px-2 py-2.5 text-sm", isActive ? "bg-raised font-medium" : "text-muted")}>{t}</NavLink>)}
-          {!me && <NavLink to="/login" onClick={() => setOpen(false)} className="block rounded-md px-2 py-2.5 text-sm text-muted">Log in</NavLink>}</nav>}
-      </header>
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8"><Outlet /></main>
-      <footer className="border-t border-line bg-surface">
-        <div className="mx-auto grid max-w-6xl gap-6 px-4 py-8 text-sm md:grid-cols-4">
-          <div className="md:col-span-2"><Logo /><p className="mt-2 max-w-md text-muted">Data over instinct. Sports statistics and research with a permanent public record. QUANT90 is for adults only and does not accept wagers or handle betting funds.</p>
-            <p className="mt-3 max-w-md text-xs text-muted">{config?.helpline}</p></div>
-          <div className="space-y-1.5"><p className="font-medium">Product</p>{[["/events", "Events"], ["/research", "Research and picks"], ["/track-record", "Track record"], ["/forecast-archive", "Forecast archive"], ["/membership", "Membership"], ["/faq", "FAQ"]].map(([to, t]) => <Link key={to} className="block text-muted hover:text-ink" to={to}>{t}</Link>)}</div>
-          <div className="space-y-1.5"><p className="font-medium">Company</p>{[["/about", "About"], ["/methodology", "Methodology"], ["/terms", "Terms"], ["/privacy", "Privacy"], ["/responsible-gambling", "Responsible gambling"]].map(([to, t]) => <Link key={to} className="block text-muted hover:text-ink" to={to}>{t}</Link>)}</div>
-        </div>
-        <p className="border-t border-line px-4 py-3 text-center text-xs text-muted">18+ only. Research is information, not advice, and results are never guaranteed. Past performance does not predict future results.</p>
-      </footer>
-    </div>
-  );
-}
-
-const memberNav = [["/app/today", "Today", CalendarDays], ["/app/picks", "Picks", ListChecks], ["/app/parlays", "Parlays", Layers], ["/app/results", "Results", Trophy], ["/app/account", "Account", CircleUser]] as const;
-
-export function MemberLayout() {
-  const { me, loading } = useSession();
-  const loc = useLocation();
-  if (loading) return null;
-  if (!me) return <Navigate to="/login" state={{ from: loc.pathname }} replace />;
   return (
     <div className="flex min-h-dvh flex-col pb-16 md:pb-0">
       <DemoBanner />
-      <header className="sticky top-0 z-30 border-b border-line bg-surface">
-        <div className="mx-auto flex h-14 max-w-5xl items-center gap-6 px-4">
+      <header className="sticky top-0 z-30 border-b border-line bg-surface/95 backdrop-blur-sm">
+        <div className="mx-auto flex h-14 max-w-5xl items-center gap-8 px-4">
           <Logo />
-          <nav className="hidden items-center gap-1 md:flex" aria-label="Dashboard">{memberNav.map(([to, t]) => <NavLink key={to} to={to} className={link}>{t}</NavLink>)}</nav>
-          <div className="ml-auto flex items-center gap-2"><Badge tone={me.vip_access ? "accent" : "neutral"}>{me.vip_access ? "VIP" : "Free"}</Badge><ThemeToggle /></div>
+          <nav className="hidden items-center gap-1 md:flex" aria-label="Main">{siteNav.map(([to, t, , end]) => <NavLink key={to} to={to} end={!!end} className={link}>{t}</NavLink>)}</nav>
+          <div className="ml-auto flex items-center gap-2">
+            {me?.vip_access && <Badge tone="accent">VIP</Badge>}
+            {me?.role === "admin" && <LinkButton to="/admin" variant="ghost">Admin</LinkButton>}
+            <ThemeToggle />
+          </div>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6"><Outlet /></main>
-      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-surface md:hidden" aria-label="Dashboard">
-        {memberNav.map(([to, t, Icon]) => (
-          <NavLink key={to} to={to} className={({ isActive }) => cx("flex h-14 flex-col items-center justify-center gap-0.5 text-[11px]", isActive ? "text-accent" : "text-muted")}><Icon className="h-5 w-5" aria-hidden />{t}</NavLink>
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 md:py-8"><Outlet /></main>
+      <footer className="border-t border-line bg-surface px-4 py-6 text-xs text-muted">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-2">
+          <p>18+ only. Information, not advice. Results are hypothetical and never guaranteed. We do not take bets.</p>
+          <nav className="flex flex-wrap gap-x-4 gap-y-1" aria-label="Legal">{[["/how-we-count", "How we count"], ["/faq", "FAQ"], ["/terms", "Terms"], ["/privacy", "Privacy"], ["/responsible-gambling", "Responsible gambling"]].map(([to, t]) => <Link key={to} className="hover:text-ink" to={to}>{t}</Link>)}</nav>
+        </div>
+        {config?.helpline && <p className="mx-auto mt-2 max-w-5xl">{config.helpline}</p>}
+      </footer>
+      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-surface md:hidden" aria-label="Main">
+        {siteNav.map(([to, t, Icon, end]) => (
+          <NavLink key={to} to={to} end={!!end} className={({ isActive }) => cx("flex h-14 flex-col items-center justify-center gap-0.5 text-[11px]", isActive ? "font-medium text-accent" : "text-muted")}><Icon className="h-5 w-5" aria-hidden />{t.replace("Today's plays", "Today")}</NavLink>
         ))}
       </nav>
     </div>
   );
 }
 
-const adminNav = [["/admin", "Overview", LayoutDashboard, true], ["/admin/events", "Events", CalendarDays], ["/admin/data", "Data and providers", Database], ["/admin/research", "Statistical research", FlaskConical], ["/admin/entries", "Research entries", FileCheck2], ["/admin/record", "Published record", Trophy], ["/admin/customers", "Customers", Users], ["/admin/pricing", "Pricing and settings", BadgeDollarSign], ["/admin/automation", "Automation logs", Activity], ["/admin/audit", "Audit log", ScrollText]] as const;
+const adminNav = [["/admin", "Overview", LayoutDashboard, true], ["/events", "Event centre", CalendarDays], ["/model-record", "Model record", FlaskConical], ["/forecast-archive", "Forecast archive", FileCheck2], ["/admin/events", "Stored events", CalendarDays], ["/admin/data", "Data and providers", Database], ["/admin/research", "Statistical research", FlaskConical], ["/admin/entries", "Research entries", FileCheck2], ["/admin/record", "Published record", Trophy], ["/admin/customers", "Customers", Users], ["/admin/pricing", "Pricing and settings", BadgeDollarSign], ["/admin/automation", "Automation logs", Activity], ["/admin/audit", "Audit log", ScrollText]] as const;
 
 export function AdminLayout() {
   const { me, loading, logout } = useSession();
   const [open, setOpen] = useState(false);
   if (loading) return null;
   if (!me) return <Navigate to="/login" replace />;
-  if (me.role !== "admin") return <Navigate to="/app/today" replace />;
+  if (me.role !== "admin") return <Navigate to="/" replace />;
   const side = (
     <nav className="space-y-0.5" aria-label="Admin">
       {adminNav.map(([to, t, Icon, end]) => <NavLink key={to} to={to} end={!!end} onClick={() => setOpen(false)} className={({ isActive }) => cx("flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm", isActive ? "bg-raised font-medium" : "text-muted hover:text-ink")}><Icon className="h-4 w-4" aria-hidden />{t}</NavLink>)}

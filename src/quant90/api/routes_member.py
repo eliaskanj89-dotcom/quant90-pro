@@ -137,7 +137,7 @@ def public_tracker(session: Session = Depends(get_session)):
 
 @router.get("/picks")
 def picks(kind: str | None = None, sport: str | None = None, competition: str | None = None, date_from: date | None = None,
-          date_to: date | None = None, settled: bool | None = None, limit: int = Query(100, le=300), offset: int = 0,
+          date_to: date | None = None, settled: bool | None = None, scope: str | None = None, limit: int = Query(100, le=300), offset: int = 0,
           user: AppUser | None = Depends(optional_user), session: Session = Depends(get_session)):
     _tick(session)
     vip = has_vip(session, user)
@@ -158,9 +158,14 @@ def picks(kind: str | None = None, sport: str | None = None, competition: str | 
             out.append({"id": p.id, "seq": p.seq, "kind": p.kind, "tier": "vip", "sport": p.sport, "competition": p.competition,
                         "published_at": p.published_at.isoformat(), "is_demo": p.is_demo, "locked": True})
         else:
-            v = pick_view(session, p, detail=False)
+            v = pick_view(session, p, detail=True)
             if settled is not None and (v["settlement"]["outcome"] != "pending") != settled:
                 continue
+            if scope == "today":
+                d = datetime.now(timezone.utc).date()
+                if not (v["settlement"]["outcome"] == "pending" or v["event_date"] == d.isoformat()
+                        or p.published_at.date() == d):
+                    continue
             out.append(v | {"locked": False})
     return {"picks": out, "count": len(out), "vip_access": vip, "demo": DEMO(),
             "note": "Selections are published research, not instructions. Past results do not predict future results."}
@@ -180,5 +185,5 @@ def pick_detail(pick_id: str, user: AppUser | None = Depends(optional_user), ses
 def results(sport: str | None = None, competition: str | None = None, date_from: date | None = None, date_to: date | None = None,
             limit: int = Query(100, le=300), user: AppUser | None = Depends(optional_user),
             session: Session = Depends(get_session)):
-    r = picks(None, sport, competition, date_from, date_to, True, limit, 0, user, session)
+    r = picks(None, sport, competition, date_from, date_to, True, None, limit, 0, user, session)
     return r

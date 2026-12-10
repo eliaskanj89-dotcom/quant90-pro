@@ -112,3 +112,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - Windows preview scripts (untested on Windows) and docs/14.
 - Market-efficiency analysis and research methodology (docs/15).
 - Draft permission requests (docs/16, NOT SENT), payments/Lebanon (docs/17), lawyer checklist (docs/18).
+
+## Product scope correction (2026-12-10)
+- Customer site reduced to five sections (docs/19); research tools moved behind admin.
+- Units per entry, richer settlement states, manual-review queue, period/sport/kind performance, new tests.
