@@ -34,6 +34,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - First baseline result (docs/results): the Pinnacle closing line beats every baseline model in
   both periods; paper bets on model–market disagreements lost money with CIs below zero.
 
+- MCP server (official SDK 2.3, stdio) with 13 read-only tools returning provenance envelopes.
+- Streamlit dashboard with nine pages, including a historical replay labelled NOT LIVE.
+- Betting-splits provider interface with validation; coverage flips from `missing` only when
+  real observations are stored.
+- Blacksmith claims lab under `research/blacksmith` (raw data git-ignored).
+- MVP phase report: `docs/06-mvp-phase-report.md`.
+
 ### Known limitations
 - football-data.co.uk and api.clubelo.com are blocked by the build environment's network
   policy; the 2012/13–2025/26 Football-Data files were verified byte-for-byte against the

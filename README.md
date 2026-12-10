@@ -16,6 +16,10 @@ MVP under construction. See [CHANGELOG.md](CHANGELOG.md) for what is implemented
 | Database schema (fixtures, prices, splits, ledger) | implemented, tested |
 | Historical ingest: Football-Data.co.uk, openfootball UCL, StatsBomb open data | implemented, tested |
 | Coverage matrix and source health | implemented, tested |
+| Baseline models + walk-forward backtest vs Pinnacle | implemented, tested. **The market beats every baseline.** |
+| MCP server for Claude (13 read-only tools) | implemented, tested over stdio |
+| Streamlit dashboard (9 pages, historical replay labelled NOT LIVE) | implemented, render-tested |
+| Blacksmith claims lab (`research/blacksmith`) | moved in, tests pass |
 | Live data | **none active**. Paid providers need owner approval. |
 | Betting splits | schema and interface only; every value is explicitly `missing` |
 
@@ -30,8 +34,20 @@ quant90 fetch                   # downloads raw data from the original sources
 quant90 ingest
 quant90 coverage                # what data exists, per competition and data type
 quant90 health --offline
+quant90 backtest                # walk-forward vs Pinnacle; writes to the prediction ledger
+quant90 report --out reports/latest.md
+quant90 verify-ledger
+streamlit run dashboard/app.py  # or: docker compose up dashboard
 pytest
 ```
+
+## Claude (MCP)
+
+`.mcp.json` registers the server for Claude Code; elsewhere use `claude mcp add quant90 -- quant90 mcp`.
+Tools: search_teams, get_fixtures, get_match, get_h2h, get_team_stats, get_player_lineups,
+get_market_observations, run_model, evaluate_hypothesis, generate_report, get_coverage,
+check_source_health, get_prediction_history. Each returns data with its sources, validation
+and errors, so answers can cite tool output instead of inventing numbers.
 
 ## Layout
 
@@ -42,7 +58,12 @@ src/quant90/
   identity/    deterministic team-name resolution (config/team_aliases.csv)
   adapters/    one adapter per source; paid providers are disabled until approved
   ingest/      idempotent historical ingest with per-run logs
-  reporting/   coverage matrix, source health
+  models/      base rates, Elo, Poisson, Dixon-Coles
+  backtest/    walk-forward engine
+  reporting/   coverage matrix, source health, markdown reports
+  mcp_server/  MCP tools and server
+dashboard/     Streamlit app
+research/      Blacksmith claims lab
 config/        team aliases
 docs/          architecture, repository audit, data-provider feasibility
 tests/         pytest suite

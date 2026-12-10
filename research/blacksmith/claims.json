@@ -1,0 +1,319 @@
+{
+  "subject": "Ben Potter (Blacksmith Bets)",
+  "collected_at": "2026-12-09",
+  "sources_attempted": [
+    {
+      "url": "https://www.youtube.com/@BlacksmithBets",
+      "status": "accessible",
+      "note": "30 most recent video titles listed; transcripts read for 4 football-relevant videos via YouTube's own transcript panel"
+    },
+    {
+      "url": "https://t.me/blacksmithbets",
+      "status": "partial",
+      "note": "Only the channel header is visible (1,455 subscribers; bio: 'Pro MMA & Football betting expert with a tracked 22% ROI.'). Web preview of posts is disabled"
+    },
+    {
+      "url": "https://telemetr.io/en/channels/2199420738-aXXVdo9M_IgxZGY0/posts",
+      "status": "blocked",
+      "note": "Cloudflare bot check; not bypassed"
+    },
+    {
+      "url": "https://www.instagram.com/bp_blacksmith/",
+      "status": "blocked",
+      "note": "Requires login / robots disallowed; not accessed"
+    }
+  ],
+  "videos_read": [
+    {
+      "id": "rEK_oN3--dc",
+      "title": "Bookies don't want you to see this!",
+      "published": "2026-11-12"
+    },
+    {
+      "id": "FslA4pT3Ars",
+      "title": "The Bookies Tell You Who Will Win!",
+      "published": "2025-04-17"
+    },
+    {
+      "id": "fYy_jsx_siw",
+      "title": "They ARE lying to you so you bet the loser!!!",
+      "published": "2025-09-03"
+    },
+    {
+      "id": "oKwpLVgjSbc",
+      "title": "How to bet football - mistakes to avoid and the best data points",
+      "published": "2026-04-30"
+    }
+  ],
+  "transcript_note": "Quotes come from YouTube's auto-generated captions, which can mis-transcribe words. Each claim links to the timestamp so it can be checked against the audio.",
+  "claims": [
+    {
+      "id": "C01",
+      "topic": "bookmaker pricing / favourite-longshot",
+      "claim": "Bookmakers price favourites so that backing them is negative expected value; value is usually on underdogs.",
+      "quote": "90% of people will bet the favorite most of the time ... all the bookie has to do ... is make sure that the odds are not worth the risk",
+      "source": "https://www.youtube.com/watch?v=oKwpLVgjSbc&t=49",
+      "published": "2026-04-30",
+      "testable": true,
+      "hypotheses": [
+        "H1",
+        "H5"
+      ],
+      "status": "contradicted",
+      "supporting_evidence": "None in this dataset.",
+      "contradicting_evidence": "Holdout ROI at Pinnacle close: underdogs (fair p<0.33) -5.6% vs favourites (p>=0.50) -1.1%; difference -4.5 pp, 95% CI -7.1 to -1.9 (H1, BH-significant). Longshots <0.20 lose about 10-11% in both periods; at Bet365 prices about 16-18%. Bet365 loads about 2.2 pp of margin on longshots vs 1.1 pp on strong favourites (H2)."
+    },
+    {
+      "id": "C02",
+      "topic": "hit rate vs profitability",
+      "claim": "High hit rates at low odds can still lose money; profitability depends on price, not hit rate.",
+      "quote": "it might cash at a high hit rate ... if you add up their profit loss, they're often losing money",
+      "source": "https://www.youtube.com/watch?v=oKwpLVgjSbc&t=66",
+      "published": "2026-04-30",
+      "testable": true,
+      "hypotheses": [
+        "H5"
+      ],
+      "status": "supported",
+      "supporting_evidence": "Hit rate rises from 13% (<0.20 bin) to 75% (>=0.65 bin) while ROI stays at or below zero in every bin (H5).",
+      "contradicting_evidence": "None."
+    },
+    {
+      "id": "C03",
+      "topic": "head-to-head",
+      "claim": "Recent head-to-head results are the most important / best single indicator of how a match will go, because of stylistic matchups.",
+      "quote": "How two teams play when they meet each other is the most important data point",
+      "source": "https://www.youtube.com/watch?v=oKwpLVgjSbc&t=243",
+      "published": "2026-04-30",
+      "testable": true,
+      "hypotheses": [
+        "H4"
+      ],
+      "status": "contradicted",
+      "supporting_evidence": "None beyond anecdotes in the videos.",
+      "contradicting_evidence": "Adding a recent-H2H score to Pinnacle closing probabilities made holdout log loss slightly worse (0.56962 vs 0.56927; raw p=0.025, not significant after BH). Discovery-period coefficient was small and negative (-0.036, SE 0.011): if anything the market already over-weights H2H."
+    },
+    {
+      "id": "C04",
+      "topic": "head-to-head",
+      "claim": "Underdogs with a winning recent H2H record against the favourite offer value.",
+      "quote": "If one is consistently beating the other, that's probably the best play",
+      "source": "https://www.youtube.com/watch?v=oKwpLVgjSbc&t=358",
+      "published": "2026-04-30",
+      "testable": true,
+      "hypotheses": [
+        "H4"
+      ],
+      "status": "not supported",
+      "supporting_evidence": "Holdout ROI -2.5% is better than all underdogs (-7.6%), but its CI (-8.9% to +4.2%) includes zero and discovery-period ROI was -10.2% (CI -16.6% to -3.7%).",
+      "contradicting_evidence": "Rule lost money in both periods (H4b)."
+    },
+    {
+      "id": "C05",
+      "topic": "sample size / form",
+      "claim": "Form over 5 or 10 matches is too small a sample; use about 20 venue-specific matches.",
+      "quote": "going back about 20 matches at least because if you go like 10 games, five games, it's too small of a sample size",
+      "source": "https://www.youtube.com/watch?v=oKwpLVgjSbc&t=145",
+      "published": "2026-04-30",
+      "testable": true,
+      "hypotheses": [
+        "H9"
+      ],
+      "status": "partly supported",
+      "supporting_evidence": "As a stand-alone predictor, 20-match venue form beats 10-match and 5-match form (holdout log loss 1.005 vs 1.017 vs 1.036, both CIs exclude 0).",
+      "contradicting_evidence": "Form adds nothing once the closing market price is known (improvement +0.00002, CI -0.0006 to +0.0006); every form model is far worse than the market (0.9635)."
+    },
+    {
+      "id": "C06",
+      "topic": "smaller-league efficiency",
+      "claim": "Low-liquidity leagues are priced less carefully, so opportunities may exist there; big leagues are easier to read via the market.",
+      "quote": "Slovakian League 2 football ... there's probably not much liquidity ... do the bookies really care about it?",
+      "source": "https://www.youtube.com/watch?v=rEK_oN3--dc&t=106",
+      "published": "2026-11-12",
+      "testable": true,
+      "hypotheses": [
+        "H3"
+      ],
+      "status": "not supported",
+      "supporting_evidence": "Greek Super League margins are higher: Pinnacle 3.8% vs about 2.4% in the top 5; Bet365 6.6% vs 4.2-5.5% (H2).",
+      "contradicting_evidence": "Greek closing prices are as well calibrated as top-5 prices (slope 1.008, CI 0.91-1.11; p=0.88). Simple underdog and favourite rules lose more in Greece (-8.4% and -4.7%) than in the top 5. Higher margin makes a market costlier, not easier to beat. Only one smaller league was tested."
+    },
+    {
+      "id": "C07",
+      "topic": "team reputation / public sides",
+      "claim": "Popular big clubs (e.g. Man City) are over-backed by the public, so value tends to be against them.",
+      "quote": "everyone bets Man City anyway. They're a massively back public side every week",
+      "source": "https://www.youtube.com/watch?v=rEK_oN3--dc&t=172",
+      "published": "2026-11-12",
+      "testable": "proxy only (no splits data)",
+      "hypotheses": [
+        "H6"
+      ],
+      "status": "inconclusive",
+      "supporting_evidence": "Backing opponents of last season's top 3 beat same-price bets by +6.6% (discovery, CI -1.5 to +15.1) and +1.7% (holdout, CI -5.9 to +9.4).",
+      "contradicting_evidence": "Neither period is significant, and absolute ROI was -6.4% and -7.3%. No splits data, so 'public side' is only a proxy."
+    },
+    {
+      "id": "C08",
+      "topic": "betting splits",
+      "claim": "A heavy majority of bets on one side signals that bookmakers see no value in that line; bet against it (as a screening signal).",
+      "quote": "when you see that amount of money being bet on City, that is a red flag that's saying the value is against them",
+      "source": "https://www.youtube.com/watch?v=rEK_oN3--dc&t=287",
+      "published": "2026-11-12",
+      "testable": false,
+      "hypotheses": [],
+      "why_untestable": "Needs historical licensed splits data for European football; none available (see feasibility report)",
+      "status": "untestable with available data",
+      "supporting_evidence": null,
+      "contradicting_evidence": null
+    },
+    {
+      "id": "C09",
+      "topic": "betting splits / sharp money",
+      "claim": "When a minority of tickets carries a majority of money, that side is backed by sharps/professionals and is where you want to be.",
+      "quote": "the under was being hammered by sharps professionals who are betting big",
+      "source": "https://www.youtube.com/watch?v=rEK_oN3--dc&t=360",
+      "published": "2026-11-12",
+      "testable": false,
+      "hypotheses": [],
+      "why_untestable": "Needs ticket% and handle% history. Also the inference 'large money = professionals' is an assumption the brief tells us not to make",
+      "status": "untestable with available data",
+      "supporting_evidence": null,
+      "contradicting_evidence": null
+    },
+    {
+      "id": "C10",
+      "topic": "public underdog trap",
+      "claim": "When most bets are on an underdog at plus-money odds, bookmakers are 'baiting' bettors; bet against public underdogs.",
+      "quote": "you want to bet against public underdogs by and large",
+      "source": "https://www.youtube.com/watch?v=FslA4pT3Ars&t=620",
+      "published": "2025-04-17",
+      "testable": false,
+      "hypotheses": [],
+      "why_untestable": "Needs splits data. Also rests on the premise that bookmakers know outcomes, which the brief tells us not to assume",
+      "status": "untestable with available data",
+      "supporting_evidence": null,
+      "contradicting_evidence": null
+    },
+    {
+      "id": "C11",
+      "topic": "bookmaker liability in near-even markets",
+      "claim": "In near-even markets, a lopsided bet split means bookmakers expect the less-backed side to win.",
+      "quote": "the bookies are trying to bait you away from the side they think is going to win",
+      "source": "https://www.youtube.com/watch?v=rEK_oN3--dc&t=540",
+      "published": "2026-11-12",
+      "testable": false,
+      "hypotheses": [],
+      "why_untestable": "Needs splits data",
+      "status": "untestable with available data",
+      "supporting_evidence": null,
+      "contradicting_evidence": null
+    },
+    {
+      "id": "C12",
+      "topic": "line movement",
+      "claim": "A side whose odds keep lengthening even as it attracts bets is a 'trap' (the drift is a warning sign).",
+      "quote": "the warning sign was Real Madrid's odds were getting better and better throughout the day even though more people were betting it",
+      "source": "https://www.youtube.com/watch?v=FslA4pT3Ars&t=733",
+      "published": "2025-04-17",
+      "testable": "partly (price movement only, no bet counts)",
+      "hypotheses": [
+        "H7"
+      ],
+      "status": "not supported",
+      "supporting_evidence": "None.",
+      "contradicting_evidence": "Price drift from Pinnacle open to close carries no extra information about the result once the closing price is known (coefficient 0.10, SE 0.14, p=0.49). Drifters and steamers both lose about the margin at closing prices (-6.8% and -5.6%). The 'bets kept coming in' half of the claim needs splits data."
+    },
+    {
+      "id": "C13",
+      "topic": "first-half dynamics",
+      "claim": "Strong home favourites often start slowly and concede or go behind in the first half; the underdog is most motivated early.",
+      "quote": "strong teams in a matchup that they should win actually have a habit of going behind early",
+      "source": "https://www.youtube.com/watch?v=FslA4pT3Ars&t=316",
+      "published": "2025-04-17",
+      "testable": "partly (outcomes testable, first-half odds not in dataset)",
+      "hypotheses": [
+        "H8"
+      ],
+      "status": "not supported",
+      "supporting_evidence": "Strong home favourites (fair p>=0.60, mean 0.72) were behind at half-time in 11.9% of matches.",
+      "contradicting_evidence": "Their opponents scored 43.7% of their goals in the first half vs 44.7% for away sides in all matches (difference -1.0 pp, CI -2.9 to +0.9). No evidence of a slow-start effect. First-half odds are not in the dataset, so profitability can't be tested."
+    },
+    {
+      "id": "C14",
+      "topic": "media narrative",
+      "claim": "Bookmakers and media work together; commentators are instructed to push narratives toward the losing side.",
+      "quote": "the media and the bookies work together to make money together",
+      "source": "https://www.youtube.com/watch?v=fYy_jsx_siw&t=176",
+      "published": "2025-09-03",
+      "testable": false,
+      "hypotheses": [],
+      "why_untestable": "Allegation about intent and coordination; no data in scope can test it. Recorded as an unverified claim",
+      "status": "untestable with available data",
+      "supporting_evidence": null,
+      "contradicting_evidence": null
+    },
+    {
+      "id": "C15",
+      "topic": "player absence",
+      "claim": "A single missing star player changes a team's performance only marginally (around 5%), so markets overreact to absences.",
+      "quote": "maybe they're like 5% less efficient",
+      "source": "https://www.youtube.com/watch?v=fYy_jsx_siw&t=555",
+      "published": "2025-09-03",
+      "testable": false,
+      "hypotheses": [],
+      "why_untestable": "Needs historical lineup/availability data with timestamps; not in the current dataset. Candidate for a later phase",
+      "status": "untestable with available data",
+      "supporting_evidence": null,
+      "contradicting_evidence": null
+    },
+    {
+      "id": "C16",
+      "topic": "track record",
+      "claim": "Tracked 22% ROI (Telegram bio); last month 48 wins, 25 losses, 14.9% ROI on free plays; profitable for 3+ years; stats posted weekly.",
+      "quote": "Last month we had 48 wins, 25 losses for free plays, a 14.9% ROI",
+      "source": "https://www.youtube.com/watch?v=rEK_oN3--dc&t=15",
+      "published": "2026-11-12",
+      "testable": "not with public data",
+      "hypotheses": [
+        "H10"
+      ],
+      "why_untestable": "The full bet ledger (dates, prices, stakes, timestamps before kick-off) is not publicly accessible. Only the sample-size arithmetic can be checked",
+      "status": "unverifiable",
+      "supporting_evidence": "Stated 48-25 month implies an average price of about 1.75 and a break-even hit rate of 57%; observed 66%.",
+      "contradicting_evidence": "At n=73 the 95% CI for ROI is about -4% to +34% (p=0.09 vs break-even): one month cannot separate skill from luck. The full ledger needed to test the 22% ROI claim is not public."
+    },
+    {
+      "id": "C17",
+      "topic": "realistic returns",
+      "claim": "Typical professional bettors make about 3-6% ROI (or about 5%; 10% if very good).",
+      "quote": "you can expect an ROI if you're a professional about 3 to 6%",
+      "source": "https://www.youtube.com/watch?v=FslA4pT3Ars&t=79",
+      "published": "2025-04-17",
+      "testable": false,
+      "hypotheses": [],
+      "why_untestable": "No representative dataset of professional bettors' results. Noted as context",
+      "status": "untestable with available data",
+      "supporting_evidence": null,
+      "contradicting_evidence": null
+    },
+    {
+      "id": "C18",
+      "topic": "market makers know outcomes",
+      "claim": "Bookmakers' lines tell you who will win ('let the bookies tell you who's going to win').",
+      "quote": "we let the bookies tell you who's going to win",
+      "source": "https://www.youtube.com/watch?v=FslA4pT3Ars&t=126",
+      "published": "2025-04-17",
+      "testable": "the measurable part only: market calibration",
+      "hypotheses": [
+        "H3",
+        "H11"
+      ],
+      "status": "partly supported (reframed)",
+      "supporting_evidence": "Pinnacle closing de-vigged probabilities are well calibrated on 2019-2026 holdout (ECE 0.5 pp) and beat an Elo model (log loss 0.9635 vs 0.9888) and base rates (1.077).",
+      "contradicting_evidence": "Calibrated probabilities are not knowledge of outcomes: favourites at p>=0.65 still lost 25% of the time. The claim that books 'bait' bettors toward losers is not supported by any test here."
+    }
+  ],
+  "evaluated_at": "2026-12-09",
+  "results_file": "results/results.json"
+}
