@@ -11,7 +11,22 @@ from quant90.ingest.global_ingest import collect_one, due, ingest_clubelo_rating
 from quant90.ingest.multisport import ensure_source, ingest_events
 from quant90.mcp_server import tools as T
 from quant90.storage.db import IngestRun, ReconciliationLog, SportEvent, Team, TeamRating
-from tests.test_multisport import put
+
+
+def put(adapter, files: dict[str, bytes]):
+    """Write test files and a matching checksum manifest, as GitHubFileSource.sync would."""
+    import csv
+    import hashlib
+    adapter.dir.mkdir(parents=True, exist_ok=True)
+    rows = []
+    for name, body in files.items():
+        (adapter.dir / name).write_bytes(body)
+        rows.append({"file": name, "url": "test", "sha256": hashlib.sha256(body).hexdigest(), "bytes": len(body),
+                     "retrieved_at": "2026-12-10T00:00:00+00:00"})
+    with adapter.manifest_path.open("w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
 
 
 def pts(seq):

@@ -1,0 +1,105 @@
+{
+ "generated": "2026-12-10",
+ "nfl_epa": {
+  "sport": "american_football",
+  "competition": "NFL",
+  "test_seasons": "2015-2026",
+  "n": 3081,
+  "features": "Elo + EW offensive and defensive EPA/play (half-life 8 games), prior games only",
+  "success_rate": "unavailable: needs play-by-play, not in nflverse team-stat files",
+  "models": {
+   "p_elo": {
+    "log_loss": 0.6343371104779899,
+    "brier": 0.2220334524932896,
+    "ece": 0.026931199053719664
+   },
+   "p_elo_epa": {
+    "log_loss": 0.6329598774318751,
+    "brier": 0.22142366900882698,
+    "ece": 0.027675972183700572
+   },
+   "p_market": {
+    "log_loss": 0.6104611327822371,
+    "brier": 0.2114199621008357,
+    "ece": 0.014453805000105105
+   }
+  },
+  "p_elo_minus_p_market": {
+   "log_loss_diff": 0.02387597769575267,
+   "ci": [
+    0.015735252311841766,
+    0.031238725757615576
+   ],
+   "verdict": "p_market better"
+  },
+  "p_elo_epa_minus_p_market": {
+   "log_loss_diff": 0.022498744649637907,
+   "ci": [
+    0.014858150278342018,
+    0.029578337187514937
+   ],
+   "verdict": "p_market better"
+  },
+  "epa_adds_to_elo": {
+   "log_loss_diff": -0.0013772330461147642,
+   "ci": [
+    -0.0022328971121148263,
+    -0.00046587130338296044
+   ]
+  }
+ },
+ "tennis": {
+  "sport": "tennis",
+  "source": "Match Charting Project (charted sample, CC BY-NC-SA)",
+  "test_years": "2024-2026",
+  "n": 2295,
+  "benchmark": "no free licensed tennis odds; compared with overall Elo and a 50/50 baseline",
+  "caveat": "Charted matches are a non-random sample (big matches, popular players); ratings see only charted matches.",
+  "models": {
+   "p_coin": {
+    "log_loss": 0.6931471805599453,
+    "brier": 0.25,
+    "ece": 0.003703703703703709
+   },
+   "p_elo": {
+    "log_loss": 0.5933346194279693,
+    "brier": 0.20413483161933002,
+    "ece": 0.024862977660728123
+   },
+   "p_surface_elo": {
+    "log_loss": 0.5910976118900627,
+    "brier": 0.2034242169862661,
+    "ece": 0.0277334778741119
+   },
+   "p_surface_elo_serve_return": {
+    "log_loss": 0.5909795323700049,
+    "brier": 0.2033704520916211,
+    "ece": 0.028474980675780415
+   }
+  },
+  "p_coin_minus_p_elo": {
+   "log_loss_diff": 0.09981256113197601,
+   "ci": [
+    0.08664283994095491,
+    0.11297813217527045
+   ],
+   "verdict": "p_elo better"
+  },
+  "p_surface_elo_minus_p_elo": {
+   "log_loss_diff": -0.0022370075379065883,
+   "ci": [
+    -0.006058262541228159,
+    0.0016734091800366942
+   ],
+   "verdict": "no clear difference"
+  },
+  "p_surface_elo_serve_return_minus_p_elo": {
+   "log_loss_diff": -0.0023550870579644653,
+   "ci": [
+    -0.006183912091929775,
+    0.0016352605907007979
+   ],
+   "verdict": "no clear difference"
+  }
+ }
+}
