@@ -23,7 +23,7 @@ from quant90.identity.resolve import Resolver, normalise
 from quant90.ingest.multisport import ensure_source, ingest_events
 from quant90.storage.db import (Fixture, IngestRun, ReconciliationLog, SportEvent, SportEventStat, Team, TeamRating)
 
-COLLECTOR = [*ALL_MULTISPORT, *GLOBAL_SOURCES, NFLverseTeamStats, FootballDataCurrent, TheOddsAPIFree]
+COLLECTOR = [FootballDataCurrent, *ALL_MULTISPORT, *GLOBAL_SOURCES, NFLverseTeamStats, TheOddsAPIFree]
 BY_ID = {c.meta.id: c for c in COLLECTOR}
 
 
@@ -95,10 +95,10 @@ def reconcile_openfootball(session: Session) -> dict:
     """Cross-check completed openfootball league results against Football-Data fixtures (same date, teams)."""
     res = Resolver(session)
     events = session.execute(select(SportEvent).where(SportEvent.source_id == "openfootball_leagues",
-                                                      SportEvent.status == "completed")).scalars().all()
+                                                      SportEvent.status.in_(["completed", "result_pending"]))).scalars().all()
     logged = {e for e in session.execute(select(ReconciliationLog.entity_id)
                                          .where(ReconciliationLog.kind == "cross_source_mismatch")).scalars()}
-    matched = unresolved_teams = no_fixture = mismatches = 0
+    matched = unresolved_teams = no_fixture = mismatches = pending_filled = 0
     unknown, outside = set(), set()
     for e in events:
         h, a = res.lookup("openfootball", e.home), res.lookup("openfootball", e.away)
@@ -116,6 +116,12 @@ def reconcile_openfootball(session: Session) -> dict:
         if fx is None:
             no_fixture += 1
             continue
+        if e.status == "result_pending":
+            # keep sources separate: openfootball's own status stays, the other source's result is referenced
+            if fx.fthg is not None and (e.detail or {}).get("football_data_uk_result") != [fx.fthg, fx.ftag]:
+                e.detail = {**(e.detail or {}), "football_data_uk_result": [fx.fthg, fx.ftag], "fixture_id": fx.id}
+                pending_filled += 1
+            continue
         matched += 1
         if (fx.fthg, fx.ftag) != (int(e.home_score), int(e.away_score)) and e.id not in logged:
             mismatches += 1
@@ -123,10 +129,10 @@ def reconcile_openfootball(session: Session) -> dict:
                                           entity_id=e.id, resolved=False,
                                           detail={"openfootball": [e.home_score, e.away_score],
                                                   "football_data_uk": [fx.fthg, fx.ftag], "fixture_id": fx.id}))
-    return {"completed_events": len(events), "matched_to_fixture": matched, "no_fixture_yet": no_fixture,
+    return {"events_checked": len(events), "matched_to_fixture": matched, "no_fixture_yet": no_fixture,
             "unresolved_team_names": sorted(unknown)[:50], "events_with_unresolved_team": unresolved_teams,
             "clubs_outside_football_data_db": sorted(outside),
-            "new_score_mismatches": mismatches}
+            "new_score_mismatches": mismatches, "pending_here_but_final_in_football_data": pending_filled}
 
 
 def football_data_current(session: Session, root: Path) -> dict:

@@ -183,3 +183,22 @@ def test_new_mcp_tools(session, tmp_path):
     ev = session.query(SportEvent).filter_by(source_key="2").one()
     assert T.sport_event_detail(session, ev.id)["data"]["periods"][0]["home"] == 1.0
     assert T.run_sport_model(session, "nope")["errors"]
+
+
+def test_jolpica_pages_merge(tmp_path):
+    from quant90.adapters.global_sources import JolpicaF1
+    a = JolpicaF1(tmp_path)
+
+    def res(n0, n1):
+        return [{"position": str(i), "positionText": str(i), "points": "0", "grid": "1", "status": "Finished",
+                 "Driver": {"givenName": "D", "familyName": str(i)}, "Constructor": {"name": "T"}} for i in range(n0, n1)]
+    race = {"season": "2026", "round": "1", "raceName": "GP", "date": "2026-03-08", "time": "05:00:00Z",
+            "Circuit": {"circuitName": "C", "Location": {"country": "X"}}}
+    cal = {"MRData": {"RaceTable": {"Races": [race, dict(race, round="2", date="2099-03-15")]}}}
+    p1 = {"MRData": {"total": "22", "RaceTable": {"Races": [dict(race, Results=res(1, 15))]}}}
+    p2 = {"MRData": {"total": "22", "RaceTable": {"Races": [dict(race, Results=res(15, 23))]}}}
+    put(a, {"2026_races.json": json.dumps(cal).encode(), "2026_results_00000.json": json.dumps(p1).encode(),
+            "2026_results_00100.json": json.dumps(p2).encode()})
+    ev = {e["stage"]: e for e in a.events()}
+    assert len(ev["Round 1"]["results"]) == 22 and ev["Round 1"]["status"] == "completed"
+    assert ev["Round 2"]["status"] == "scheduled"

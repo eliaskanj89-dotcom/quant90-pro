@@ -439,7 +439,9 @@ def _event_row(e) -> dict:
     return {"event_id": e.id, "sport": e.sport, "competition": e.competition, "season": e.season, "stage": e.stage,
             "date": e.event_date.isoformat(), "start_local": e.start_local, "start_tz": e.start_tz, "name": e.name,
             "home": e.home, "away": e.away, "home_score": e.home_score, "away_score": e.away_score, "status": e.status,
-            "source": e.source_id, "retrieved_at": e.retrieved_at.isoformat(), "freshness": _freshness(e.status)}
+            "source": e.source_id, "retrieved_at": e.retrieved_at.isoformat(), "freshness": _freshness(e.status),
+            "other_source_result": ({"football_data_uk": (e.detail or {}).get("football_data_uk_result")}
+                                    if (e.detail or {}).get("football_data_uk_result") else None)}
 
 
 def events_on_date(session: Session, day: str | None = None, sport: str | None = None) -> dict:

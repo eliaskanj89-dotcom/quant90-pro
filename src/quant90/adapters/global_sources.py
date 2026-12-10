@@ -276,19 +276,48 @@ class JolpicaF1(GitHubFileSource):
                       notes="Current-season calendar and results; updated after sessions. Limits: 4 req/s, 500 req/h.",
                       latency="delayed", min_interval_minutes=360)
 
+    PAGE = 100  # the API caps `limit` at 100 rows per request
+
     def file_list(self) -> dict[str, str]:
         y = date.today().year
         b = "https://api.jolpi.ca/ergast/f1"
-        return {f"{s}_races.json": f"{b}/{s}.json?limit=100" for s in (y, y + 1)} | \
-               {f"{s}_results.json": f"{b}/{s}/results.json?limit=1000" for s in (y,)}
+        return {f"{s}_races.json": f"{b}/{s}.json?limit=100" for s in (y, y + 1)}
+
+    def sync(self) -> dict:
+        """Calendars via the base sync, then the season's results page by page (offset), 0.5 s apart."""
+        import time as _time
+        res = super().sync()
+        y = date.today().year
+        man = self.manifest()
+        offset, pages = 0, 0
+        while True:
+            url = f"https://api.jolpi.ca/ergast/f1/{y}/results.json?limit={self.PAGE}&offset={offset}"
+            body = fetch(url, timeout=self.timeout, retries=self.retries)
+            name = f"{y}_results_{offset:05d}.json"
+            (self.dir / name).write_bytes(body)
+            man[name] = {"file": name, "url": url, "sha256": __import__("hashlib").sha256(body).hexdigest(),
+                         "bytes": str(len(body)), "retrieved_at": utcnow().isoformat()}
+            pages += 1
+            total = int(json.loads(body)["MRData"]["total"])
+            offset += self.PAGE
+            if offset >= total or pages >= 20:
+                break
+            _time.sleep(0.5)
+        for stale in [n for n in man if "_results_" in n and int(n.rsplit("_", 1)[1][:5]) >= offset]:
+            man.pop(stale)
+        with self.manifest_path.open("w", newline="") as fh:
+            w = csv.DictWriter(fh, fieldnames=["file", "url", "sha256", "bytes", "retrieved_at"])
+            w.writeheader()
+            w.writerows(man.values())
+        return res | {"result_pages": pages}
 
     def events(self) -> list[dict]:
         man = self.manifest()
         results: dict[tuple, list] = {}
-        for name in man:
-            if name.endswith("_results.json"):
+        for name in sorted(man):
+            if "_results" in name:  # pages may split one race's classification; merge by (season, round)
                 for race in json.loads(self.read(name))["MRData"]["RaceTable"]["Races"]:
-                    results[(race["season"], race["round"])] = race.get("Results", [])
+                    results.setdefault((race["season"], race["round"]), []).extend(race.get("Results", []))
         out = []
         for name in sorted(man):
             if not name.endswith("_races.json"):
