@@ -100,3 +100,16 @@ lineups                                                           none          
 splits                                                         missing                       missing                       missing                       missing                       missing
 live                                                    not_configured                not_configured                not_configured                not_configured                not_configured
 ```
+
+## 6. Note: the 0.9846 "tie" (checked 2026-12-10 16:30 UTC)
+
+In both reports' "all" table, poisson, dixon_coles and (in run A) elo_logit print the same log loss,
+0.9846. This is rounding to four decimals, not shared predictions. From the ledger rows of both runs
+(64,797 and 64,845 fixture-outcome probabilities per model): no row is identical between any two of
+the three models; mean absolute difference Poisson vs Dixon–Coles 0.009 (max 0.06, Dixon–Coles' rho
+term is small), Elo vs either 0.038–0.046 (max 0.43–0.48). Exact gaps to the Pinnacle close, all
+periods, run A: elo_logit +0.022442, poisson +0.022403, dixon_coles +0.022446. The same 0.9846 tie
+already appears in `backtest-stacked-2026-12-10.md`, which predates the parser fix, and the 1990s–2000s
+rows the fix restored are never in the test window (2014/15 onward). The "all" table (0.9846) and the
+holdout table (Dixon–Coles 0.9914, matching the MVP's 0.991) are different periods. No numbers change.
+A tie check should compare predictions, or metrics at full precision, not the 4-decimal table.
