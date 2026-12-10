@@ -7,7 +7,8 @@ import { api, ApiError, money } from "../lib/api";
 import type { Me, SportEvent, Tracker } from "../lib/api";
 import { useSession } from "../lib/session";
 import { Badge, Button, Field, Input, LinkButton, NativeSelect, Notice, PageHeader, Panel, Stat } from "../ui";
-import { EventsView, GoLink, PicksView, TrackerView, today } from "./views";
+import { EventCenter } from "./centre";
+import { GoLink, PicksView, TrackerView, today } from "./views";
 
 export function Home() {
   const t = useQuery({ queryKey: ["tracker"], queryFn: () => api<Tracker>("/api/tracker") });
@@ -46,10 +47,10 @@ export function Home() {
   );
 }
 
-export const EventsPage = () => <><PageHeader title="Today's events" sub="Fixtures, scores and results from our data sources. Free for everyone." /><EventsView base="" /></>;
+export const EventsPage = () => <><PageHeader title="Event centre" sub="Fixtures, scores and results across sports from our data sources. Free for everyone." /><EventCenter base="" /></>;
 export const ResearchPage = () => <><PageHeader title="Research and picks" sub="Every published selection, free and VIP. VIP details are visible to members only." /><PicksView base="" kind="pick" /></>;
 export const ParlaysPage = () => <><PageHeader title="Parlay research" sub="Combined-market research. A combined price multiplies the bookmaker's margin, so combinations are harder to beat than single selections." /><PicksView base="" kind="parlay" /></>;
-export const TrackPage = () => <><PageHeader title="Track record" sub="The permanent, timestamped record of every published selection." /><TrackerView /></>;
+export const TrackPage = () => <><PageHeader title="Track record" sub="The permanent, timestamped record of every published selection." /><TrackerView /><p className="mt-6 text-sm text-muted">Looking for how our models compare with the bookmakers? <Link className="text-accent underline" to="/model-record">See the model-versus-market record</Link>, negative results included.</p></>;
 
 export function Pricing() {
   const { config, me } = useSession();

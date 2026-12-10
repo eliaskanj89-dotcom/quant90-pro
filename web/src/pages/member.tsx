@@ -3,9 +3,10 @@ import { useState } from "react";
 import { api, ApiError, label, money, when } from "../lib/api";
 import { useSession } from "../lib/session";
 import { Badge, Button, Field, Input, Notice, PageHeader, Panel, Switch } from "../ui";
-import { EventsView, PicksView, TrackerView } from "./views";
+import { EventCenter } from "./centre";
+import { PicksView, TrackerView } from "./views";
 
-export const Today = () => <><PageHeader title="Today" sub="Events, scores and finals for the selected day." /><EventsView base="/app" /></>;
+export const Today = () => <><PageHeader title="Today" sub="Events, scores and finals for the selected day." /><EventCenter base="/app" /></>;
 export const Picks = () => <><PageHeader title="Picks" sub="Published single-market research. Facts we observed are shown separately from model estimates." /><PicksView base="/app" kind="pick" /></>;
 export const Parlays = () => <><PageHeader title="Parlays" sub="Combined-market research. A combined price multiplies the risk; see the notes on each entry." /><PicksView base="/app" kind="parlay" /></>;
 export const Results = () => <><PageHeader title="Results" sub="Settled selections and the full performance record, losses included." /><TrackerView /><div className="mt-6"><PicksView base="/app" settledOnly /></div></>;

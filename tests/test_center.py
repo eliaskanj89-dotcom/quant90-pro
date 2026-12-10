@@ -101,3 +101,21 @@ def test_team_profile_search_and_model_record(env):
     assert c.get("/api/search?q=alph").json()["teams"][0]["name"] == "Alpha FC"
     assert c.get("/api/search?q=a").json()["teams"] == []
     assert c.get("/api/model-record").json()["available"] is False  # no backtest stored: nothing invented
+
+
+def test_same_match_from_two_football_sources_is_listed_once(env):
+    now = datetime.now(timezone.utc)
+    with deps.factory()() as s:
+        s.add(Source(id="of", name="of", kind="dataset", licence="x", terms_status="approved", url=None, live_capable=False))
+        s.flush()
+        for home, away in (("Alpha", "Beta"),):
+            s.add(SportEvent(sport="football", competition="Premier League", season="2025/26", event_date=TODAY, home=home, away=away,
+                             home_score=0, away_score=0, status="completed", neutral=False, source_id="of", source_key="k1",
+                             retrieved_at=now, updated_at=now))
+        s.add(SportEvent(sport="football", competition="Premier League", season="2025/26", event_date=TODAY, home="Gamma", away="Delta",
+                         home_score=3, away_score=1, status="completed", neutral=False, source_id="of", source_key="k2",
+                         retrieved_at=now, updated_at=now))
+        s.commit()
+    c = TestClient(env, base_url="http://testserver")
+    names = sorted(e["home"] for e in c.get(f"/api/events?day={TODAY.isoformat()}").json()["events"])
+    assert names == ["Alpha FC", "Gamma"]  # the 0-0 duplicate is dropped, the genuinely different 3-1 stays

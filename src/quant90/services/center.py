@@ -68,11 +68,22 @@ def list_events(session: Session, d0: date, d1: date, sport: str | None, competi
         away = {t.id: t.name for t in session.execute(select(Team)).scalars()}
         for f, comp, season, home in session.execute(q.limit(limit)).all():
             out.append(_fx_dict(f, comp, season, home, away.get(f.away_team_id, "?")))
+    # the same football match can arrive from two sources (Football-Data and openfootball): keep the club-league fixture
+    seen: dict[tuple, int] = {}
+    for e in out:
+        k = (e["competition"], e["date"], e["home_score"], e["away_score"])
+        seen[k] = seen.get(k, 0) + 1
     q2 = select(SportEvent).where(SportEvent.event_date.between(d0, d1))
     for col, val in ((SportEvent.sport, sport), (SportEvent.competition, competition), (SportEvent.status, status)):
         if val:
             q2 = q2.where(col == val)
-    out += [_ev_dict(e) for e in session.execute(q2.order_by(SportEvent.start_local).limit(limit)).scalars()]
+    for e in session.execute(q2.order_by(SportEvent.start_local).limit(limit)).scalars():
+        d = _ev_dict(e)
+        k = (d["competition"], d["date"], d["home_score"], d["away_score"])
+        if d["sport"] == "football" and seen.get(k, 0) > 0:
+            seen[k] -= 1  # duplicate of a fixture already listed
+            continue
+        out.append(d)
     out.sort(key=lambda e: (e["sport"], e["competition"], e["start_local"] or ""))
     return out[:limit]
 

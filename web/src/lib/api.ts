@@ -56,3 +56,23 @@ export const pct = (v: number | null | undefined, d = 1) => (v == null ? "n/a" :
 export const units = (v: number | null | undefined) => (v == null ? "n/a" : `${v >= 0 ? "+" : ""}${v.toFixed(2)}u`);
 export const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "n/a");
 export const label = (s: string) => s.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+
+export type FormRes = { id: string; date: string; competition: string; venue: "H" | "A"; opponent: string; for: number; against: number; result: "W" | "D" | "L"; source: string };
+export type FormSummary = { n: number; string: string; matches: FormRes[]; points_per_game: number | null; goals_for_avg: number | null; goals_against_avg: number | null };
+export type EventCtx = {
+  event: SportEvent & { result_note?: string | null };
+  stats: { side?: string; stat: string; value: number | null; entity?: string; source: string }[];
+  unavailable: Record<string, string>; sources: string[];
+  form?: { home: FormSummary; away: FormSummary };
+  head_to_head?: { n: number; a: string; b: string; a_wins: number; b_wins: number; draws: number; matches: FormRes[]; note: string | null };
+  as_of?: string; vip_analysis_available: boolean;
+};
+export type Probs = Record<string, number | string>;
+export type VipCtx = {
+  market_history: { rows?: { bookmaker?: string; phase: string; odds?: Record<string, number>; implied_fair?: Record<string, number>; overround?: number; market?: string; selection?: string; line?: number | null; odds_decimal?: number | null; source?: string }[]; closing_moneyline_fair?: Probs | null; method?: string; timestamps?: string; sources?: string[]; unavailable?: string };
+  forecast: { available: boolean; reason?: string; retrospective?: boolean; model?: string; estimate?: Probs; market_implied?: Probs | null; ratings?: { home: number; away: number; gap: number }; explanation?: string[]; reliability?: { statement: string }; label?: string };
+  note: string;
+};
+export type TeamProfile = { sport: string; name: string; record_last_20: Record<string, number>; form: FormSummary; home: Split; away: Split; recent: FormRes[]; upcoming: SportEvent[]; competitions: string[]; first_result_on_file: string; matches_on_file: number; unavailable: Record<string, string> };
+type Split = { n: number; win_rate: number | null; goals_for_avg: number | null; goals_against_avg: number | null };
+export type ModelRecord = { available: boolean; reason?: string; run_id?: string; created_at?: string; scope?: string[]; test_from?: string; matches?: number; models?: { model: string; log_loss: number; brier: number; n: number; gap_vs_closing_market: number | null; ci95: [number, number] | null; verdict: string }[]; paper_bets?: Record<string, { n_bets: number; roi: number; roi_ci95: [number, number] }>; headline?: string; paper_note?: string };
