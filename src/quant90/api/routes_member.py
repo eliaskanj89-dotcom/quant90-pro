@@ -1,0 +1,154 @@
+"""Public and member content. VIP content is stripped or refused on the server; the client never decides access."""
+from __future__ import annotations
+
+import os
+from datetime import date, datetime, timedelta, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import and_, func, or_, select
+from sqlalchemy.orm import Session
+
+from quant90.api import security
+from quant90.api.deps import get_session, has_vip, optional_user
+from quant90.api.settings import HELPLINE_NOTE, get_setting
+from quant90.mcp_server import tools as T
+from quant90.services import publishing as P
+from quant90.services.tracker import pick_view, tracker
+from quant90.storage.commercial import Plan, PublishedPick
+from quant90.storage.db import SportEvent, SportEventPeriod, SportEventStat
+from quant90.storage.commercial import AppUser
+
+router = APIRouter(prefix="/api", tags=["content"], dependencies=[Depends(security.rate_limit("api", 240, 60))])
+DEMO = lambda: os.environ.get("QUANT90_DEMO_MODE") == "1"  # noqa: E731
+
+
+def _tick(session: Session) -> None:
+    """Lazy housekeeping: publish due entries and settle finished picks. Both are idempotent."""
+    if P.publish_due(session) or P.settle_due(session):
+        session.commit()
+
+
+def event_dict(e: SportEvent) -> dict:
+    return {"id": e.id, "sport": e.sport, "competition": e.competition, "season": e.season, "stage": e.stage,
+            "date": e.event_date.isoformat(), "start_local": e.start_local, "start_tz": e.start_tz, "name": e.name,
+            "home": e.home, "away": e.away, "home_score": e.home_score, "away_score": e.away_score, "status": e.status,
+            "source": e.source_id, "retrieved_at": e.retrieved_at.isoformat(),
+            "freshness": "historical" if e.status == "completed" else "scheduled_not_live"}
+
+
+@router.get("/config")
+def config(session: Session = Depends(get_session)):
+    plans = [{"code": p.code, "name": p.name, "price_cents": p.price_cents, "currency": p.currency, "interval": p.interval}
+             for p in session.execute(select(Plan).where(Plan.active.is_(True)).order_by(Plan.price_cents)).scalars()]
+    return {"site_name": get_setting(session, "site_name"), "plans": plans, "min_age": get_setting(session, "min_age"),
+            "payments_enabled": bool(get_setting(session, "payments_enabled")),
+            "paid_content_enabled": bool(get_setting(session, "paid_content_enabled")),
+            "registration_open": bool(get_setting(session, "registration_open")), "demo_mode": DEMO(),
+            "helpline": HELPLINE_NOTE}
+
+
+@router.get("/filters")
+def filters(session: Session = Depends(get_session)):
+    lo, hi = date.today() - timedelta(days=14), date.today() + timedelta(days=30)
+    rows = session.execute(select(SportEvent.sport, SportEvent.competition).where(SportEvent.event_date.between(lo, hi))
+                           .distinct().order_by(SportEvent.sport, SportEvent.competition)).all()
+    out: dict[str, list[str]] = {}
+    for s, c in rows:
+        out.setdefault(s, []).append(c)
+    return {"sports": out}
+
+
+@router.get("/events")
+def events(day: date | None = None, date_to: date | None = None, sport: str | None = None, competition: str | None = None,
+           status: str | None = None, limit: int = Query(200, le=500), session: Session = Depends(get_session)):
+    """Scores and fixtures. Free for everyone; results are delayed or historical, never live."""
+    d0 = day or date.today()
+    q = select(SportEvent).where(SportEvent.event_date.between(d0, date_to or d0))
+    for col, val in ((SportEvent.sport, sport), (SportEvent.competition, competition), (SportEvent.status, status)):
+        if val:
+            q = q.where(col == val)
+    rows = session.execute(q.order_by(SportEvent.sport, SportEvent.competition, SportEvent.start_local).limit(limit)).scalars().all()
+    return {"date": d0.isoformat(), "events": [event_dict(e) for e in rows], "count": len(rows),
+            "data_mode": "Scheduled polling; scores are delayed or historical, never live."}
+
+
+@router.get("/events/{event_id}")
+def event_basic(event_id: str, session: Session = Depends(get_session)):
+    e = session.get(SportEvent, event_id)
+    if e is None:
+        raise HTTPException(404, "event not found")
+    periods = [{"period": p.period, "home": p.home, "away": p.away} for p in session.execute(
+        select(SportEventPeriod).where(SportEventPeriod.event_id == event_id).order_by(SportEventPeriod.seq)).scalars()]
+    stats = [{"entity": s.entity, "side": s.side, "stat": s.stat, "value": s.value, "source": s.source_id} for s in
+             session.execute(select(SportEventStat).where(SportEventStat.event_id == event_id).limit(60)).scalars()]
+    return {"event": event_dict(e), "periods": periods, "stats": stats, "detail": e.detail,
+            "vip_analysis_available": True}
+
+
+@router.get("/events/{event_id}/analysis")
+def event_analysis(event_id: str, user: AppUser | None = Depends(optional_user), session: Session = Depends(get_session)):
+    """Detailed event analysis: lines, odds snapshots, forecasts and head-to-head. VIP only."""
+    if not has_vip(session, user):
+        raise HTTPException(403 if user else 401, "VIP membership required")
+    env = T.sport_event_detail(session, event_id)
+    if env.get("data") is None:
+        raise HTTPException(404, "event not found")
+    d = env["data"]
+    comp = T.compare_competitors(session, d["home"], d["away"], d["sport"])["data"] if d.get("home") and d.get("away") else None
+    return {"detail": d, "head_to_head": comp, "sources": env["sources"], "generated_at": env["generated_at"],
+            "note": "Observed values (scores, prices, statistics) are separate from model estimates (third-party forecasts)."}
+
+
+@router.get("/tracker")
+def public_tracker(session: Session = Depends(get_session)):
+    _tick(session)
+    return tracker(session, include_demo=DEMO())
+
+
+@router.get("/picks")
+def picks(kind: str | None = None, sport: str | None = None, competition: str | None = None, date_from: date | None = None,
+          date_to: date | None = None, settled: bool | None = None, limit: int = Query(100, le=300), offset: int = 0,
+          user: AppUser | None = Depends(optional_user), session: Session = Depends(get_session)):
+    _tick(session)
+    vip = has_vip(session, user)
+    q = select(PublishedPick)
+    if not DEMO():
+        q = q.where(PublishedPick.is_demo.is_(False))
+    for col, val in ((PublishedPick.kind, kind), (PublishedPick.sport, sport), (PublishedPick.competition, competition)):
+        if val:
+            q = q.where(col == val)
+    if date_from:
+        q = q.where(func.date(PublishedPick.published_at) >= date_from.isoformat())
+    if date_to:
+        q = q.where(func.date(PublishedPick.published_at) <= date_to.isoformat())
+    rows = session.execute(q.order_by(PublishedPick.published_at.desc()).limit(limit).offset(offset)).scalars().all()
+    out = []
+    for p in rows:
+        if p.tier == "vip" and not vip:
+            out.append({"id": p.id, "seq": p.seq, "kind": p.kind, "tier": "vip", "sport": p.sport, "competition": p.competition,
+                        "published_at": p.published_at.isoformat(), "is_demo": p.is_demo, "locked": True})
+        else:
+            v = pick_view(session, p, detail=False)
+            if settled is not None and (v["settlement"]["outcome"] != "pending") != settled:
+                continue
+            out.append(v | {"locked": False})
+    return {"picks": out, "count": len(out), "vip_access": vip, "demo": DEMO(),
+            "note": "Selections are published research, not instructions. Past results do not predict future results."}
+
+
+@router.get("/picks/{pick_id}")
+def pick_detail(pick_id: str, user: AppUser | None = Depends(optional_user), session: Session = Depends(get_session)):
+    p = session.get(PublishedPick, pick_id)
+    if p is None or (p.is_demo and not DEMO()):
+        raise HTTPException(404, "not found")
+    if p.tier == "vip" and not has_vip(session, user):
+        raise HTTPException(403 if user else 401, "VIP membership required")
+    return pick_view(session, p, detail=True)
+
+
+@router.get("/results")
+def results(sport: str | None = None, competition: str | None = None, date_from: date | None = None, date_to: date | None = None,
+            limit: int = Query(100, le=300), user: AppUser | None = Depends(optional_user),
+            session: Session = Depends(get_session)):
+    r = picks(None, sport, competition, date_from, date_to, True, limit, 0, user, session)
+    return r

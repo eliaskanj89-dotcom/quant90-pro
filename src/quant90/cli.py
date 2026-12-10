@@ -168,6 +168,65 @@ def cmd_collect(a) -> int:
     return 2 if bad else 0
 
 
+def cmd_create_admin(a) -> int:
+    """Create or reset an administrator. The password is read from the prompt or QUANT90_ADMIN_PASSWORD, never argv."""
+    import getpass
+    import os
+    from datetime import date, datetime, timezone
+    from quant90.api import security
+    from quant90.api.settings import seed_plans
+    from quant90.storage.commercial import AppUser, Subscription
+    from sqlalchemy import select
+    pw = os.environ.get("QUANT90_ADMIN_PASSWORD") or getpass.getpass("Admin password: ")
+    if (problem := security.password_problem(pw, a.email)):
+        print(problem)
+        return 2
+    now = datetime.now(timezone.utc)
+    with _session() as s:
+        seed_plans(s)
+        u = s.execute(select(AppUser).where(AppUser.email == a.email.lower())).scalar()
+        if u is None:
+            u = AppUser(email=a.email.lower(), password_hash=security.hash_password(pw), role="admin", display_name="Admin",
+                        date_of_birth=date(1970, 1, 1), country="XX", age_confirmed_at=now, terms_accepted_at=now, created_at=now)
+            s.add(u)
+            s.flush()
+            s.add(Subscription(user_id=u.id, plan_code="vip", status="active", provider="manual", updated_at=now))
+        else:
+            u.password_hash, u.role, u.token_version = security.hash_password(pw), "admin", u.token_version + 1
+        s.commit()
+    print(f"administrator ready: {a.email}")
+    return 0
+
+
+def cmd_seed_demo(_a) -> int:
+    """Local preview data. Writes generated demo passwords to data/demo_credentials.txt (git-ignored)."""
+    from pathlib import Path
+    from quant90.services.demo import seed_demo
+    with _session() as s:
+        out = seed_demo(s)
+    p = Path("data/demo_credentials.txt")
+    p.parent.mkdir(exist_ok=True)
+    p.write_text("\n".join(f"demo-{k}@quant90.invalid  {v}" for k, v in out["credentials"].items()) + "\n")
+    print(json.dumps({"settled_demo_picks": out["settled_demo_picks"], "credentials_file": str(p)}))
+    return 0
+
+
+def cmd_publish_due(_a) -> int:
+    from quant90.services import publishing as P
+    with _session() as s:
+        ids = P.publish_due(s)
+        n = P.settle_due(s)
+        s.commit()
+    print(json.dumps({"published": ids, "settled": n}))
+    return 0
+
+
+def cmd_serve(a) -> int:
+    import uvicorn
+    uvicorn.run("quant90.api.app:create_app", factory=True, host=a.host, port=a.port)
+    return 0
+
+
 def cmd_monitor(_a) -> int:
     from quant90.reporting.monitor import issue_counts, open_issues, provider_status
     with _session() as s:
@@ -202,6 +261,15 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--out")
     r.set_defaults(fn=cmd_report)
     sub.add_parser("mcp", help="run the MCP server on stdio (for Claude)").set_defaults(fn=cmd_mcp)
+    ca = sub.add_parser("create-admin", help="create or reset the administrator account")
+    ca.add_argument("email")
+    ca.set_defaults(fn=cmd_create_admin)
+    sub.add_parser("seed-demo", help="LOCAL PREVIEW ONLY: flagged demo members and picks").set_defaults(fn=cmd_seed_demo)
+    sub.add_parser("publish-due", help="publish scheduled entries and settle finished picks").set_defaults(fn=cmd_publish_due)
+    sv = sub.add_parser("serve", help="run the website API (and built frontend)")
+    sv.add_argument("--host", default="127.0.0.1")
+    sv.add_argument("--port", type=int, default=8000)
+    sv.set_defaults(fn=cmd_serve)
     co = sub.add_parser("collect", help="QUANT90 GLOBAL collector: all sources, each on its own minimum interval")
     co.add_argument("--sources", help="comma-separated source ids (default: all)")
     co.add_argument("--no-download", action="store_true")
