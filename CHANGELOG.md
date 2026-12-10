@@ -23,6 +23,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - CLI: `init-db`, `fetch`, `ingest`, `coverage`, `health`, `verify-ledger`.
 - Docs: repository evaluation, architecture, PRO repository audit, data-provider feasibility.
 
+- Models (independent, no bookmaker input): base rates, Elo with a multinomial logistic mapping,
+  Poisson and Dixon–Coles (own implementation, analytic gradient, time decay, abstains on teams
+  with fewer than 5 matches in the window).
+- Walk-forward backtest: monthly refits, leakage assertion per block, Pinnacle closing and
+  pre-match benchmarks (power de-vig), log loss / Brier / RPS / ECE, cluster-bootstrap CIs,
+  discovery vs holdout periods, flat-stake paper bets with CLV, Benjamini–Hochberg correction.
+  Predictions are appended to the hash-chained ledger in `backtest_replay` mode.
+- Markdown report separating facts and interpretation. CLI: `backtest`, `report`.
+- First baseline result (docs/results): the Pinnacle closing line beats every baseline model in
+  both periods; paper bets on model–market disagreements lost money with CIs below zero.
+
 ### Known limitations
 - football-data.co.uk and api.clubelo.com are blocked by the build environment's network
   policy; the 2012/13–2025/26 Football-Data files were verified byte-for-byte against the

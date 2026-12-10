@@ -94,6 +94,38 @@ def cmd_verify_ledger(_a) -> int:
     return 0 if ok else 1
 
 
+def cmd_backtest(a) -> int:
+    from quant90.backtest.walkforward import Config, run_backtest
+    cfg = Config(test_from=a.test_from, write_ledger=not a.no_ledger, bootstrap=a.bootstrap)
+    with _session() as s:
+        r = run_backtest(s, cfg)
+    print(json.dumps({k: r[k] for k in ("run_id", "n_test_fixtures", "n_common", "abstained", "vs_market")}, indent=2, default=str))
+    return 0
+
+
+def cmd_report(a) -> int:
+    from quant90.reporting.report import backtest_markdown, latest_run
+    with _session() as s:
+        run = latest_run(s, a.run_id)
+        if run is None:
+            print("no backtest run found; run `quant90 backtest` first", file=sys.stderr)
+            return 1
+        md = backtest_markdown(run)
+    if a.out:
+        Path(a.out).parent.mkdir(parents=True, exist_ok=True)
+        Path(a.out).write_text(md)
+        print(f"written {a.out}")
+    else:
+        print(md)
+    return 0
+
+
+def cmd_mcp(_a) -> int:
+    from quant90.mcp_server.server import main as mcp_main
+    mcp_main()
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="quant90", description=BANNER)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -110,6 +142,16 @@ def build_parser() -> argparse.ArgumentParser:
     h = sub.add_parser("health", help="source health and freshness")
     h.add_argument("--offline", action="store_true")
     h.set_defaults(fn=cmd_health)
+    b = sub.add_parser("backtest", help="walk-forward backtest of baseline models vs the Pinnacle close")
+    b.add_argument("--test-from", default="2014/15")
+    b.add_argument("--bootstrap", type=int, default=2000)
+    b.add_argument("--no-ledger", action="store_true", help="do not append predictions to the ledger")
+    b.set_defaults(fn=cmd_backtest)
+    r = sub.add_parser("report", help="markdown report of a backtest run (latest by default)")
+    r.add_argument("--run-id")
+    r.add_argument("--out")
+    r.set_defaults(fn=cmd_report)
+    sub.add_parser("mcp", help="run the MCP server on stdio (for Claude)").set_defaults(fn=cmd_mcp)
     sub.add_parser("verify-ledger", help="recompute the prediction ledger hash chain").set_defaults(fn=cmd_verify_ledger)
     return p
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import insert, select
 from sqlalchemy.orm import Session
 
 from quant90.core.provenance import canonical_hash, utcnow
@@ -27,18 +27,22 @@ def last_hash(session: Session) -> str:
 
 def append(session: Session, records: list[dict]) -> int:
     """Append prediction records. Each needs the HASHED_FIELDS except created_at (set here)."""
+    session.flush()
     prev = last_hash(session)
     now = utcnow()
+    rows = []
     for rec in records:
         p = float(rec["probability"])
         if not 0.0 <= p <= 1.0:
             raise ValueError(f"probability out of range: {p}")
-        rec = {**rec, "created_at": rec.get("created_at", now)}
+        rec = {**rec, "probability": p, "created_at": rec.get("created_at", now)}
         h = _record_hash(prev, rec)
-        session.add(Prediction(**{k: rec[k] for k in HASHED_FIELDS}, prev_hash=prev, record_hash=h))
+        rows.append({**{k: rec[k] for k in HASHED_FIELDS}, "prev_hash": prev, "record_hash": h})
         prev = h
+    for i in range(0, len(rows), 5000):  # rows are inserted in chain order, so seq follows the chain
+        session.execute(insert(Prediction), rows[i:i + 5000])
     session.flush()
-    return len(records)
+    return len(rows)
 
 
 def verify_chain(session: Session) -> tuple[bool, int, str | None]:

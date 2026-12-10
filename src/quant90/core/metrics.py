@@ -34,6 +34,7 @@ def ece(p: np.ndarray, outcome: np.ndarray, bins: int = 10) -> tuple[float, pd.D
     """Expected calibration error over quantile bins of a binary forecast."""
     df = pd.DataFrame({"p": p, "o": outcome})
     df["bin"] = pd.qcut(df.p, bins, labels=False, duplicates="drop")
+    df["bin"] = df["bin"].fillna(0)  # constant forecasts collapse to one bin
     tab = df.groupby("bin").agg(mean_p=("p", "mean"), freq=("o", "mean"), n=("o", "size")).reset_index()
     err = float((tab.n * (tab.mean_p - tab.freq).abs()).sum() / tab.n.sum())
     return err, tab
