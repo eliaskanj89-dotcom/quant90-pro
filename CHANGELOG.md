@@ -4,6 +4,21 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Added (full football history, 2026-12-10)
+- Football-Data.co.uk top 5 leagues 1993/94-2011/12 loaded (with 2012/13-2026/27: 170 files,
+  59,736 fixtures, 1.51M price rows); per-season validation; 3 reviewed team aliases
+  (Villareal, Dusseldorf, Leipzig = VfB Leipzig).
+- Walk-forward re-run vs Pinnacle: replication (run 2fb7967c) and full-history training (run
+  03c87f35). Pinnacle close still beats every model; full history does not help (Elo slightly
+  worse). docs/results/full-history-and-clubelo-2026-12-10.md, pre-registration alongside.
+
+### Fixed
+- Football-Data parser silently dropped 868 rows with empty trailing cells (2002/03-2004/05 files);
+  rows are now trimmed, and a row with data beyond the header is rejected instead of skipped.
+- ClubElo collector: ratings fetched before fixtures, stops at the first failure and labels it
+  (network_unreachable / rate_limited / forbidden / provider_error). Diagnosis: api.clubelo.com never
+  completes a TCP connection from cloud networks (GitHub runners, the build session); not a rate limit.
+
 ### Added (QUANT90 GLOBAL)
 - Universal event schema: period scores, team/athlete statistics, athletes, append-only
   multi-bookmaker price snapshots; statuses scheduled, result_pending, postponed, cancelled,
@@ -78,7 +93,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ### Known limitations
 - football-data.co.uk and api.clubelo.com are blocked by the build environment's network
   policy; the 2012/13–2025/26 Football-Data files were verified byte-for-byte against the
-  original site and loaded from a local cache. Seasons before 2012/13 and the current 2026/27
-  season are not loaded yet.
+  original site and loaded from a local cache. Seasons 1993/94-2011/12 and 2026/27 were
+  loaded on 2026-12-10 once the hosts were allowed.
 - Pinnacle closing prices in Football-Data.co.uk stop around January 2026.
 - StatsBomb event data (xG) is not ingested yet.

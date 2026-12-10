@@ -86,3 +86,42 @@ def test_statsbomb_shot_summary_excludes_shootout():
     assert teams["A"] == {"shots": 2, "shots_on_target": 2, "goals": 1, "xg": pytest.approx(0.4)}
     assert teams["B"]["shots"] == 1 and teams["B"]["goals"] == 0
     assert players[1]["goals"] == 1 and players[2]["team"] == "B"
+
+
+# ---- Football-Data parser: long rows from 2002/03-2004/05 files (synthetic sample, same shape)
+def test_football_data_parse_keeps_rows_with_empty_trailing_cells():
+    raw = b"\xef\xbb\xbfDiv,Date,HomeTeam,AwayTeam,FTHG,FTAG\nE0,16/08/03,Arsenal,Everton,2,1\n"  # UTF-8 BOM
+    df = FootballDataUK.parse("Div,Date,HomeTeam,AwayTeam,FTHG,FTAG,FTR,B365H,B365D,B365A\n"
+                              "E0,16/08/03,Arsenal,Everton,2,1,H,1.3,4.5,9\n"
+                              "E0,03/04/04,Tottenham,Chelsea,0,1,A,3.1,3.2,2.2,,,,,\n".encode("latin-1"))
+    assert list(df.HomeTeam) == ["Arsenal", "Tottenham"]  # the long row is kept, not skipped
+    assert df.loc[1, "B365A"] == "2.2" and df.loc[1, "FTAG"] == 1
+    assert FootballDataUK.parse(raw).columns[0] == "Div"  # BOM stripped
+
+
+def test_football_data_parse_rejects_long_row_with_data_in_extra_cells():
+    raw = b"Div,Date,HomeTeam,AwayTeam,FTHG,FTAG\nE0,16/08/03,Arsenal,Everton,2,1,9.9\n"
+    with pytest.raises(ValueError, match="non-empty extras"):
+        FootballDataUK.parse(raw)
+
+
+def test_football_data_two_digit_years_of_the_1990s():
+    raw = b"Div,Date,HomeTeam,AwayTeam,FTHG,FTAG\nE0,14/08/93,Arsenal,Coventry,0,3\n"
+    import hashlib
+    import tempfile
+    from pathlib import Path
+    with tempfile.TemporaryDirectory() as d:
+        p = Path(d) / "E0_9394.csv"
+        p.write_bytes(raw)
+        df = FootballDataUK.read(p, hashlib.sha256(raw).hexdigest())
+    assert df.match_date.iloc[0] == date(1993, 8, 14)
+    assert season_label("9394") == "1993/94"
+
+
+def test_clubelo_failure_classes():
+    from quant90.adapters.global_sources import classify_failure
+    assert classify_failure("http://api.clubelo.com/2026-12-10: <urlopen error timed out>").startswith("network_unreachable")
+    assert classify_failure("HTTP Error 503: upstream connect error or disconnect/reset before headers").startswith(
+        "network_unreachable")
+    assert classify_failure("HTTP Error 429: Too Many Requests").startswith("rate_limited")
+    assert classify_failure("HTTP Error 500").startswith("provider_error")

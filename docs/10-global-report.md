@@ -20,7 +20,7 @@ GitHub that happened on the GitHub Actions collector (this build session cannot 
 | Cricsheet (recent 30 days) | cricket | **working** on the collector | 304 matches 2026-11-05 to 2026-12-08 (1 abandoned) |
 | Lichess broadcasts (monthly) | chess | **working** on the collector | 33,482 over-the-board games (939 without a result) |
 | Retrosheet, FiveThirtyEight NBA, international results | MLB, NBA history, national teams | working (round 2) | 61,634 / 63,157 / 50,092 events |
-| ClubElo | football ratings | **not working yet** | api.clubelo.com timed out from GitHub's runners on 3 runs; blocked in this session |
+| ClubElo | football ratings | **not working yet** | no TCP connection from GitHub's runners or from cloud sessions (connect timeout, not a rate limit); see docs/results/full-history-and-clubelo-2026-12-10.md |
 | The Odds API (free tier) | odds | **waiting for key** | adapter, budget guard and storage tested on synthetic payloads; status `not_configured` |
 
 ## 2. Sports supported (definition of done, section 12)
@@ -97,4 +97,4 @@ results; tennis, MLB and NBA are historical research sets. The rest have no lice
 2. First Odds API snapshots, then match Odds API events to fixtures and measure closing-line value
    of the models on new matches (paper only).
 3. ClubElo from a network that can reach it; NFL play-by-play for success rate.
-4. Full Football-Data history from 1993/94 in the research database, then re-run the backtest.
+4. ~~Full Football-Data history from 1993/94, then re-run the backtest~~ done 2026-12-10: the market still wins (docs/results/full-history-and-clubelo-2026-12-10.md).

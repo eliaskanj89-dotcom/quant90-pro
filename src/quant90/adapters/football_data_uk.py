@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import io
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -135,9 +136,42 @@ class FootballDataUK(Adapter):
         raw = path.read_bytes()
         if expected_sha and hashlib.sha256(raw).hexdigest() != expected_sha:
             raise ValueError(f"checksum mismatch: {path.name}")
-        df = pd.read_csv(path, encoding="latin-1", on_bad_lines="skip")
+        df = FootballDataUK.parse(raw)
         df = df.dropna(subset=["HomeTeam", "AwayTeam", "FTHG", "FTAG"]).copy()
         df["match_date"] = pd.to_datetime(df["Date"], dayfirst=True, format="mixed").dt.date
+        return df
+
+    @staticmethod
+    def parse(raw: bytes) -> pd.DataFrame:
+        """Parse a Football-Data CSV without silently dropping rows.
+
+        Some 2002/03-2004/05 files carry rows with more cells than the header (868 rows across nine
+        files in the 2026-12-10 download). Those extra cells were all empty, so they are trimmed. A row
+        whose extra cells hold data would be ambiguous (columns shifted), so it raises instead of being
+        guessed or skipped. Empty header cells and a UTF-8 BOM on the first header are cleaned.
+        """
+        text = raw.decode("latin-1")
+        rows = list(csv.reader(io.StringIO(text)))
+        if not rows:
+            return pd.DataFrame()
+        header = [h.strip() for h in rows[0]]
+        header[0] = header[0].replace("\u00ef\u00bb\u00bf", "").lstrip("\ufeff")
+        width = len(header)
+        body = []
+        for i, r in enumerate(rows[1:], start=2):
+            if len(r) > width:
+                if any(c.strip() for c in r[width:]):
+                    raise ValueError(f"line {i}: {len(r)} cells for {width} headers with non-empty extras")
+                r = r[:width]
+            elif len(r) < width:
+                r = r + [""] * (width - len(r))
+            body.append(r)
+        keep = [j for j, h in enumerate(header) if h]
+        df = pd.DataFrame([[r[j] for j in keep] for r in body], columns=[header[j] for j in keep])
+        df = df.replace("", np.nan)
+        for c in ("FTHG", "FTAG", "HTHG", "HTAG"):
+            if c in df:
+                df[c] = pd.to_numeric(df[c], errors="coerce")
         return df
 
     @staticmethod

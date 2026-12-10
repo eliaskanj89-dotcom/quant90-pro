@@ -23,3 +23,12 @@ def test_reviewed_alias_outside_coverage_is_not_unresolved(session):
     r = Resolver(session, aliases={normalise("Blackburn Rovers"): "Blackburn"})
     r.team("statsbomb", "Blackburn Rovers", "England", must_match=True)
     assert not r.report
+
+
+def test_historical_football_data_aliases_from_config(session):
+    """Reviewed 2026-12-10 when 1993/94-2011/12 were loaded: same club, older spelling; VfB is not RB Leipzig."""
+    r = Resolver(session)
+    assert r.team("football_data_uk", "Villareal") == r.team("football_data_uk", "Villarreal")
+    assert r.team("football_data_uk", "Dusseldorf") == r.team("football_data_uk", "Fortuna Dusseldorf")
+    assert r.team("football_data_uk", "M'Gladbach") == r.team("football_data_uk", "M'gladbach")
+    assert r.team("football_data_uk", "Leipzig") != r.team("football_data_uk", "RB Leipzig")

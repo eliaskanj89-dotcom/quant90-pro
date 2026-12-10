@@ -215,6 +215,19 @@ class NFLverseTeamStats(GitHubFileSource):
 
 
 # ------------------------------------------------------------------------------ ClubElo
+def classify_failure(detail: str) -> str:
+    """Name the failure class of a fetch error so a log reader can tell network from provider problems."""
+    d = detail.lower()
+    if "timed out" in d or "timeout" in d or "connection reset" in d or "connection refused" in d \
+            or "upstream connect error" in d or ("503" in d and "upstream" in d):
+        return "network_unreachable (no HTTP response from the server; not a rate limit)"
+    if "429" in d:
+        return "rate_limited (HTTP 429)"
+    if "403" in d:
+        return "forbidden (HTTP 403: host not allowed by the network policy or refused by the server)"
+    return "provider_error"
+
+
 class ClubEloRatings(GitHubFileSource):
     meta = SourceMeta(id="clubelo", name="ClubElo", kind="api", licence="Free API; credit clubelo.com",
                       terms_status="approved", url="http://api.clubelo.com", live_capable=False,
@@ -222,9 +235,23 @@ class ClubEloRatings(GitHubFileSource):
                       latency="delayed", min_interval_minutes=1440)
     timeout, retries = 45, 2  # the API is slow at times; fail fast rather than hold the whole collector
 
+    def sync(self) -> dict:
+        """Fetch ratings first, then fixtures; stop at the first connection-level failure.
+
+        Diagnosis 2026-12-10: api.clubelo.com (37.128.134.74) did not complete a TCP connection from
+        GitHub's runners, from the build session's egress proxy (port 80 and 443, connect timeout) or
+        from a third, separate fetcher. A server that is up but rate-limiting answers with an HTTP
+        status; a connect timeout means no HTTP exchange happened at all, so retrying faster or more
+        often cannot help and the second file is not attempted. The error says which case it was.
+        """
+        try:
+            return super().sync()
+        except ProviderBlocked as exc:
+            raise ProviderBlocked(f"{classify_failure(str(exc))}: {exc}") from exc
+
     def file_list(self) -> dict[str, str]:
-        return {"fixtures.csv": "http://api.clubelo.com/Fixtures", f"ratings_{date.today():%Y-%m-%d}.csv":
-                f"http://api.clubelo.com/{date.today():%Y-%m-%d}"}
+        return {f"ratings_{date.today():%Y-%m-%d}.csv": f"http://api.clubelo.com/{date.today():%Y-%m-%d}",
+                "fixtures.csv": "http://api.clubelo.com/Fixtures"}
 
     def ratings(self) -> list[dict]:
         names = sorted(n for n in self.manifest() if n.startswith("ratings_"))
