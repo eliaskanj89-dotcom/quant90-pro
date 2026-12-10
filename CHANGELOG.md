@@ -82,3 +82,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   season are not loaded yet.
 - Pinnacle closing prices in Football-Data.co.uk stop around January 2026.
 - StatsBomb event data (xG) is not ingested yet.
+
+## Commercial website and membership
+- FastAPI API, auth, server-side VIP gating, admin publication workflow, append-only published record and settlement.
+- React/TypeScript web app: public site, member dashboard, admin workspace.
+- Stripe test-mode handlers (inactive). Docs 11 (data rights and legal) and 12 (install, deploy, tests, costs, limitations).
