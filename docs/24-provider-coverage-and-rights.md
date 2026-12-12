@@ -43,3 +43,6 @@ Generated from `src/quant90/services/rights.py` (the enforcement registry) and `
 | The Odds API | REST, key required | live | free tier 500 credits/month; key not yet provided |
 | StatsBomb open data | GitHub raw files | static | research only |
 | FastF1, SportsDataverse, Sackmann | not integrated | - | Sackmann is CC BY-NC-SA; others need review before use |
+
+## VSiN (checked 2026-12-12, homepage only)
+The homepage does not state where splits come from, which books they cover, how far back history goes, or reuse terms. Navigation hints at DraftKings-specific splits (a `bookid=dk` parameter), which is an inference, not a statement. Treat as **Unknown** in the rights registry: not usable for commercial content, no scraping, and displayed percentages must not be assumed to represent the whole market or to identify professional bettors. Terms/permission request to be drafted for founder approval (not sent).

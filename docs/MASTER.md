@@ -58,3 +58,8 @@ Durable database choice and any spend; legal review; data permissions; payment p
 
 ## Exact next action
 Choose the durable Postgres host (doc 20), set `QUANT90_DB_URL` as a secret, then add the scheduled `publish-due` and backup jobs.
+
+
+## 2026-12-12 Ultimate Master Prompt delta
+- Done: Blacksmith investigation (docs: research/blacksmith/investigation/, commit 24be931); BS-001..020 registry (docs/28 + CSV); DOI verification pass (docs/21, 2 of 7 verified); VSiN rights note (docs/24).
+- Open: design swap to obsidian #101113 / lime #D3FF74 / IBM Plex Mono + QUANT90 wordmark and screenshots; draw-band pre-registered test (BS-012); more transcripts (founder-supplied ones not seen by this thread); literature for Goto/Yamada, Simon, Baker/McHale, Cortis; settlement/automation panels per earlier open list; durable Postgres decision.

@@ -21,3 +21,16 @@ Favourite-longshot bias (e.g. Shin; Snowberg and Wolfers), recency and sentiment
 
 ## D. How QUANT90 applies the standards already
 Chronological splits, walk-forward evaluation, an independent market benchmark, uncertainty intervals, preregistered criteria (doc 15) and a prospective archive. These are our own design choices, informed by the literature but not proof of validity.
+
+## Verification pass 2026-12-12 (founder-supplied DOIs)
+Resolver access: doi.org redirects worked; Crossref blocked by the session proxy; informs.org and Elsevier pages returned nothing usable.
+| DOI | Status | What was actually read |
+|---|---|---|
+| 10.1093/oep/gpaf023 | Verified (title/author/journal only; abstract truncated) | Whelan, "Market structure and prices in online betting markets: theory and evidence", Oxford Economic Papers 78(1):90-113, 2026. Abstract opens by noting favourite-longshot bias in bookmaker odds. Findings not read. |
+| PMC10306238 | Verified (summary read) | Dmochowski, "A statistical theory of optimal decision-making in sports betting", PLOS ONE 18(6):e0287601, 2023; NFL 2002-2022, 5,412 games; spreads explained 86% of median margin variability. Interpretation not used for profitability claims. |
+| 10.1287/mnsc.2022.00456 | Unverified | Page unreachable |
+| 10.1016/j.iref.2023.03.002 | Unverified | Elsevier redirect stub only |
+| 10.1016/j.frl.2019.09.006 | Unverified | Elsevier redirect stub only |
+| 10.1016/j.ijforecast.2019.08.009 | Unverified | page empty |
+| 10.1287/deca.2013.0271 | Unverified | Page unreachable |
+Not yet searched: Goto and Yamada, Jay Simon, Baker and McHale, Cortis. Do not cite unverified rows for findings.
