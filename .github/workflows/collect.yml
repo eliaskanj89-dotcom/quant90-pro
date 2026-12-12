@@ -73,6 +73,8 @@ jobs:
           for m in d["models"]:
               print("- %s: recorded %d, scored %d, pending %d, abstained %d, log-loss %s, %s" % (m["model"], m["recorded"], m["scored"], m["pending"], m["abstained"], m["log_loss"], m["verdict"]))
           PY
+      - name: Scheduled research experiments (pre-registered, append-only)
+        run: quant90 experiments | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Health snapshot
         if: always()
         run: |

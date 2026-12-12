@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from datetime import datetime, timezone
 import json
 import os
 import sys
@@ -282,6 +283,19 @@ def cmd_recovery_test(a) -> int:
     return 0 if r["ok"] else 1
 
 
+def cmd_experiments(a) -> int:
+    """Run pre-registered experiments that are due (research only; results are append-only, negatives included)."""
+    from quant90.research import experiments as EX
+    with _session() as s:
+        if a.list:
+            print(json.dumps(EX.summary(s), indent=2, default=str))
+            return 0
+        out = EX.run_due(s, only=a.only.split(",") if a.only else None, force=a.force)
+        s.commit()
+    print(json.dumps(out, indent=2))
+    return 0 if all(o.get("status") != "failed" for o in out) else 1
+
+
 def cmd_db_migrate(a) -> int:
     """Copy the whole engine database to another database (e.g. SQLite -> PostgreSQL) and verify counts and hash chains."""
     from quant90.storage import portable as X
@@ -367,8 +381,15 @@ def cmd_bridge_backup(a) -> int:
     except BridgeError as e:
         print(f"bridge not configured: {e}", file=sys.stderr)
         return 2
+    started = datetime.now(timezone.utc)
     note = run_backup(client, a.out)
     print(json.dumps(note, indent=2, default=str))
+    try:  # the website shows backup status from this heartbeat, not from a file on a runner that no longer exists
+        client.call("heartbeat", job="bridge-backup", status="success" if note["verified"] else "failed", started_at=started.isoformat(),
+                    finished_at=datetime.now(timezone.utc).isoformat(), detail=f"{note['file']} verified={note['verified']} encrypted={note['encrypted']} restore={note['restore_test']}"[:1000],
+                    metrics={"interval_minutes": 1440, "sha256": note["sha256"], "membership_included": note["membership_included"]}, runner="github-actions")
+    except BridgeError as e:
+        print(f"heartbeat failed: {e}", file=sys.stderr)
     return 0 if note["verified"] else 1
 
 
@@ -383,6 +404,11 @@ def cmd_monitor(_a) -> int:
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="quant90", description=BANNER)
     sub = p.add_subparsers(dest="cmd", required=True)
+    ex = sub.add_parser("experiments", help="run due pre-registered experiments (research only, append-only results)")
+    ex.add_argument("--only", default="")
+    ex.add_argument("--force", action="store_true")
+    ex.add_argument("--list", action="store_true")
+    ex.set_defaults(fn=cmd_experiments)
     dm = sub.add_parser("db-migrate", help="copy the engine database to another database and verify counts and hash chains")
     dm.add_argument("--from", dest="src", default=None, help="source URL (default QUANT90_DB_URL)")
     dm.add_argument("--to", default=None, help="target URL (default DATABASE_URL)")

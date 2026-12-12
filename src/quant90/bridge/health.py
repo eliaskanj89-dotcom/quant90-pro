@@ -36,6 +36,14 @@ def experiments() -> dict:
     return {"completed": done, "pending": pend, "untestable": untest, "source": "hypothesis registry BS-001..020"}
 
 
+def _scheduled(session) -> dict:
+    from quant90.research import experiments as EX
+    try:
+        return EX.summary(session)
+    except Exception as e:  # noqa: BLE001
+        return {"error": f"{type(e).__name__}: {e}"}
+
+
 def backup_state() -> dict | None:
     if BACKUP_NOTE.exists():
         try:
@@ -55,7 +63,7 @@ def build_health(session: Session, client: BridgeClient | None = None) -> dict:
     partial = [c["sport"] for c in COVERAGE if c["status"] == "partial"]
     unsupported = [c["sport"] for c in COVERAGE if c["status"] == "planned"]
     issues = open_issues(session, 20)
-    return {"generated_at": datetime.now(timezone.utc).isoformat(), "providers": providers, "freshness": fresh, "experiments": experiments(),
+    return {"generated_at": datetime.now(timezone.utc).isoformat(), "providers": providers, "freshness": fresh, "experiments": experiments(), "scheduled_experiments": _scheduled(session),
             "backup": backup_state(), "sports": {"supported": supported, "partial": partial, "unsupported": unsupported},
             "api_usage": {"bridge_requests_this_run": client.requests if client else 0, "bridge_failures_this_run": client.failures if client else 0},
             "errors": issues, "issue_counts": issue_counts(session)}

@@ -206,4 +206,23 @@ class BridgeAck(Base):
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
-APPEND_ONLY = ("published_pick", "pick_settlement", "audit_log", "prospective_forecast")
+class ExperimentRun(Base):
+    """One execution of a pre-registered experiment. Never edited or deleted (database triggers): negative and inconclusive
+    results stay on record. The same experiment can run again as the data grows; each run is a new row."""
+    __tablename__ = "experiment_run"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    experiment_id: Mapped[str] = mapped_column(String(60), index=True)
+    spec_version: Mapped[str] = mapped_column(String(20))
+    code_version: Mapped[str] = mapped_column(String(40))
+    params: Mapped[dict] = mapped_column(JSON)
+    data_fingerprint: Mapped[str | None] = mapped_column(String(64))
+    n_rows: Mapped[int | None] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(24))  # completed | insufficient_data | failed
+    verdict: Mapped[str | None] = mapped_column(String(40))
+    result: Mapped[dict | None] = mapped_column(JSON)
+    note: Mapped[str | None] = mapped_column(Text)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+APPEND_ONLY = ("published_pick", "pick_settlement", "audit_log", "prospective_forecast", "experiment_run")
