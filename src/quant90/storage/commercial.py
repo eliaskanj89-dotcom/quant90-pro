@@ -195,4 +195,15 @@ class AppSetting(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class BridgeAck(Base):
+    """What this engine has already told the website app, so a repeated run sends nothing twice.
+    kind: published | settled. status for settled: booked | duplicate | mismatch | review."""
+    __tablename__ = "bridge_ack"
+    entry_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(12), primary_key=True)
+    status: Mapped[str] = mapped_column(String(12))
+    detail: Mapped[str | None] = mapped_column(Text)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 APPEND_ONLY = ("published_pick", "pick_settlement", "audit_log", "prospective_forecast")

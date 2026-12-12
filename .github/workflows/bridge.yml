@@ -1,0 +1,74 @@
+# QUANT90 bridge: scheduled link between the research engine and the website app. No site visit needed.
+#
+# Every run: push research records for review, pull the administrator's decisions, release approved
+# publications whose time has come (engine hash chain), push results settled from stored provider data,
+# send a heartbeat and an operational snapshot. All steps are idempotent: running twice changes nothing.
+#
+# Scheduling is best effort: GitHub may delay or skip scheduled runs under load (typical lag a few minutes,
+# occasionally more). A publication therefore releases at its scheduled time plus that lag. The website shows
+# "overdue" for this job when no heartbeat arrives for twice the interval.
+#
+# Needs repository secrets (never in code): BRIDGE_URL, BRIDGE_SECRET. Without them the job reports
+# "not configured" and does nothing. Optional: THE_ODDS_API_KEY.
+#
+# State: the engine database (hash-chained publications) is kept in the Actions cache. A cache can be evicted,
+# so the daily bridge-backup workflow stores a verified copy of the website ledger, and the website is a
+# second durable copy of publications and settlements. A durable database is the recommended next step.
+name: bridge
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch: {}
+permissions:
+  contents: read
+concurrency:
+  group: bridge
+  cancel-in-progress: false
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      QUANT90_DB_URL: sqlite:///data/engine.sqlite
+      BRIDGE_URL: ${{ secrets.BRIDGE_URL }}
+      BRIDGE_SECRET: ${{ secrets.BRIDGE_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -e ".[collector]"
+      - name: Restore engine state
+        uses: actions/cache/restore@v4
+        with:
+          path: data/engine.sqlite
+          key: engine-${{ github.run_id }}
+          restore-keys: engine-
+      - run: quant90 init-db
+      - name: Sync with the website
+        run: |
+          set +e
+          quant90 bridge-sync --interval 15 --runner github-actions | tee sync.json
+          code=${PIPESTATUS[0]}
+          echo "### bridge-sync exit code $code" >> "$GITHUB_STEP_SUMMARY"
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          try:
+              d = json.load(open("sync.json"))
+              print(f"status: **{d['status']}**")
+              for k, v in d["result"].items():
+                  print(f"- {k}: `{json.dumps(v)[:300]}`")
+          except Exception as e:
+              print("no result file:", e)
+          PY
+          exit $code
+      - name: Send operational snapshot
+        if: always()
+        run: quant90 bridge-health || true
+      - name: Save engine state
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: data/engine.sqlite
+          key: engine-${{ github.run_id }}

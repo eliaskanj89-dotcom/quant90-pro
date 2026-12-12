@@ -281,6 +281,46 @@ def cmd_recovery_test(a) -> int:
     return 0 if r["ok"] else 1
 
 
+def cmd_bridge_sync(a) -> int:
+    from quant90.bridge.client import BridgeClient, BridgeError
+    from quant90.bridge.sync import run_sync
+    try:
+        client = BridgeClient()
+    except BridgeError as e:
+        print(f"bridge not configured: {e}", file=sys.stderr)
+        return 2
+    with _session() as s:
+        out = run_sync(s, client, interval_minutes=a.interval, runner=a.runner)
+    print(json.dumps(out, indent=2, default=str))
+    return 0 if out["status"] != "failed" else 1
+
+
+def cmd_bridge_health(_a) -> int:
+    from quant90.bridge.client import BridgeClient, BridgeError
+    from quant90.bridge.health import push_health
+    try:
+        client = BridgeClient()
+    except BridgeError as e:
+        print(f"bridge not configured: {e}", file=sys.stderr)
+        return 2
+    with _session() as s:
+        print(json.dumps(push_health(s, client)))
+    return 0
+
+
+def cmd_bridge_backup(a) -> int:
+    from quant90.bridge.backup import run_backup
+    from quant90.bridge.client import BridgeClient, BridgeError
+    try:
+        client = BridgeClient()
+    except BridgeError as e:
+        print(f"bridge not configured: {e}", file=sys.stderr)
+        return 2
+    note = run_backup(client, a.out)
+    print(json.dumps(note, indent=2, default=str))
+    return 0 if note["verified"] else 1
+
+
 def cmd_monitor(_a) -> int:
     from quant90.reporting.monitor import issue_counts, open_issues, provider_status
     with _session() as s:
@@ -292,6 +332,14 @@ def cmd_monitor(_a) -> int:
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="quant90", description=BANNER)
     sub = p.add_subparsers(dest="cmd", required=True)
+    br = sub.add_parser("bridge-sync", help="push research, pull review decisions, release due publications, push settlements, report a heartbeat")
+    br.add_argument("--interval", type=int, default=15, help="expected minutes between runs (used by the app to flag overdue jobs)")
+    br.add_argument("--runner", default="local")
+    br.set_defaults(fn=cmd_bridge_sync)
+    sub.add_parser("bridge-health", help="send an operational snapshot to the website app").set_defaults(fn=cmd_bridge_health)
+    bb = sub.add_parser("bridge-backup", help="export the app's permanent records, verify them independently and run an isolated restore")
+    bb.add_argument("--out", default="data/backups")
+    bb.set_defaults(fn=cmd_bridge_backup)
     sub.add_parser("init-db", help="create tables and ledger triggers").set_defaults(fn=cmd_init_db)
     f = sub.add_parser("fetch", help="download/sync raw historical data from the original sources")
     f.add_argument("--from-season", type=int, default=1993)

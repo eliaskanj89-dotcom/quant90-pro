@@ -63,3 +63,6 @@ Choose the durable Postgres host (doc 20), set `QUANT90_DB_URL` as a secret, the
 ## 2026-12-12 Ultimate Master Prompt delta
 - Done: Blacksmith investigation (docs: research/blacksmith/investigation/, commit 24be931); BS-001..020 registry (docs/28 + CSV); DOI verification pass (docs/21, 2 of 7 verified); VSiN rights note (docs/24).
 - Open: design swap to obsidian #101113 / lime #D3FF74 / IBM Plex Mono + QUANT90 wordmark and screenshots; draw-band pre-registered test (BS-012); more transcripts (founder-supplied ones not seen by this thread); literature for Goto/Yamada, Simon, Baker/McHale, Cortis; settlement/automation panels per earlier open list; durable Postgres decision.
+
+## Delta 2026-12-12 Phase 2 (see docs/30)
+Bridge, scheduled workflows, backup/restore and E2E tests added. Tested: protocol, lifecycle, settlement, idempotency, backup. Untested: deployed route, GitHub runs. Blocked: deployment approval, secrets, screenshots.

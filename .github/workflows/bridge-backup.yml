@@ -1,0 +1,61 @@
+# Daily verified backup of the website's permanent records (publications, settlements, audit log, settings, job history,
+# and memberships when BACKUP_KEY is set). The export is re-checked independently (references, duplicates, every P/L
+# recomputed with Decimal) and restored into a scratch SQLite database before it is stored.
+#
+# Storage: the private branch "ledger-backups" of this repository, one file per day. Retention: the latest 30 files are kept
+# on the branch (older ones are removed from the branch; git history still holds them until the repository is cleaned).
+# Memberships contain emails: they are exported only when BACKUP_KEY (a Fernet key) is set, and the file is then encrypted.
+# Without BACKUP_KEY the file contains publications and settlements only.
+#
+# Recovery: docs/30-bridge-and-automation.md section "Recovery".
+name: bridge-backup
+on:
+  schedule:
+    - cron: "40 2 * * *"
+  workflow_dispatch: {}
+permissions:
+  contents: write
+concurrency:
+  group: bridge-backup
+  cancel-in-progress: false
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      BRIDGE_URL: ${{ secrets.BRIDGE_URL }}
+      BRIDGE_SECRET: ${{ secrets.BRIDGE_SECRET }}
+      BACKUP_KEY: ${{ secrets.BACKUP_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -e ".[backup]"
+      - name: Export, verify, restore-test
+        run: |
+          quant90 bridge-backup --out backups | tee backup.json
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          d = json.load(open("backup.json"))
+          print(f"backup `{d['file']}` verified={d['verified']} encrypted={d['encrypted']} memberships={d['membership_included']}")
+          print(f"restore test: {d['restore_test']}")
+          if d.get("note"): print(d["note"])
+          PY
+      - name: Store on private branch ledger-backups
+        run: |
+          set -e
+          git config user.name "quant90-backup"
+          git config user.email "backup@users.noreply.github.com"
+          mkdir -p /tmp/store && cp backups/app-export-* backups/last_backup.json /tmp/store/
+          if git ls-remote --exit-code --heads origin ledger-backups >/dev/null 2>&1; then
+            git fetch origin ledger-backups && git checkout -B ledger-backups origin/ledger-backups
+          else
+            git checkout --orphan ledger-backups && git rm -rf . >/dev/null 2>&1 || true
+          fi
+          mkdir -p files && cp /tmp/store/* files/
+          ls -1t files/app-export-* | tail -n +31 | xargs -r git rm -f --quiet
+          git add files
+          git commit -m "backup $(date -u +%F)" || echo "nothing to commit"
+          git push origin ledger-backups
