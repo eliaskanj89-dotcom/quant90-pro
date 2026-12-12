@@ -411,13 +411,25 @@ def db_url() -> str:
     return os.environ.get("QUANT90_DB_URL", "sqlite:///data/quant90.sqlite")
 
 
+def normalize_url(url: str) -> str:
+    """Accept the connection strings providers hand out (postgres:// or postgresql://) and use the psycopg 3 driver."""
+    for old in ("postgres://", "postgresql://"):
+        if url.startswith(old):
+            return "postgresql+psycopg://" + url.removeprefix(old)
+    return url
+
+
 def get_engine(url: str | None = None):
-    url = url or db_url()
+    url = normalize_url(url or db_url())
     if url.startswith("sqlite:///"):
         path = url.removeprefix("sqlite:///")
         if path and path != ":memory:":
             os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    engine = create_engine(url, future=True)
+    if url.startswith("postgresql"):
+        # serverless Postgres (Neon) suspends when idle: test connections before use, recycle them, wait for wake-up
+        engine = create_engine(url, future=True, pool_pre_ping=True, pool_recycle=240, connect_args={"connect_timeout": 30})
+    else:
+        engine = create_engine(url, future=True)
     if engine.dialect.name == "sqlite":
         @event.listens_for(engine, "connect")
         def _fk(dbapi_conn, _):  # noqa: ANN001

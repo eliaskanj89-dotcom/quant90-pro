@@ -35,7 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      QUANT90_DB_URL: sqlite:///data/collector.sqlite
+      QUANT90_DB_URL: ${{ secrets.DATABASE_URL }}   # durable PostgreSQL; the cache below only holds re-downloadable raw files
       THE_ODDS_API_KEY: ${{ secrets.THE_ODDS_API_KEY }}
     steps:
       - uses: actions/checkout@v4
@@ -43,7 +43,7 @@ jobs:
         with:
           python-version: "3.13"
           cache: pip
-      - run: pip install -e ".[collector]"
+      - run: pip install -e ".[collector,postgres]"
       - name: Restore collector state
         uses: actions/cache/restore@v4
         with:
@@ -78,7 +78,6 @@ jobs:
         run: |
           quant90 monitor > monitor.json || true
           python -c "import json; [print(p['source'], p['state'], p['last_success'], (p['last_error'] or '')[:200]) for p in json.load(open('monitor.json'))['providers']]" || true
-          python scripts/collector_counts.py data/collector.sqlite || true
       - name: Save collector state
         if: always()
         uses: actions/cache/save@v4

@@ -26,13 +26,14 @@ jobs:
       BRIDGE_URL: ${{ secrets.BRIDGE_URL }}
       BRIDGE_SECRET: ${{ secrets.BRIDGE_SECRET }}
       BACKUP_KEY: ${{ secrets.BACKUP_KEY }}
+      QUANT90_DB_URL: ${{ secrets.DATABASE_URL }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
           cache: pip
-      - run: pip install -e ".[backup]"
+      - run: pip install -e ".[backup,postgres]"
       - name: Export, verify, restore-test
         run: |
           quant90 bridge-backup --out backups | tee backup.json
@@ -43,12 +44,14 @@ jobs:
           print(f"restore test: {d['restore_test']}")
           if d.get("note"): print(d["note"])
           PY
+      - name: Engine database logical backup (verified by restoring into scratch SQLite)
+        run: quant90 db-backup --out backups | tee engine-backup.json
       - name: Store on private branch ledger-backups
         run: |
           set -e
           git config user.name "quant90-backup"
           git config user.email "backup@users.noreply.github.com"
-          mkdir -p /tmp/store && cp backups/app-export-* backups/last_backup.json /tmp/store/
+          mkdir -p /tmp/store && cp backups/app-export-* backups/last_backup.json backups/engine-* backups/last_engine_backup.json /tmp/store/
           if git ls-remote --exit-code --heads origin ledger-backups >/dev/null 2>&1; then
             git fetch origin ledger-backups && git checkout -B ledger-backups origin/ledger-backups
           else
@@ -56,6 +59,7 @@ jobs:
           fi
           mkdir -p files && cp /tmp/store/* files/
           ls -1t files/app-export-* | tail -n +31 | xargs -r git rm -f --quiet
+          ls -1t files/engine-2* | tail -n +31 | xargs -r git rm -f --quiet
           git add files
           git commit -m "backup $(date -u +%F)" || echo "nothing to commit"
           git push origin ledger-backups

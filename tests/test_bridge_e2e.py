@@ -28,7 +28,13 @@ ROOT = Path(__file__).parent
 @pytest.fixture(autouse=True)
 def env(tmp_path, monkeypatch):
     from quant90.api import deps
-    monkeypatch.setenv("QUANT90_DB_URL", f"sqlite:///{tmp_path}/e.sqlite")
+    pg = os.environ.get("Q90_TEST_PG")      # optional: run the same tests on a real PostgreSQL (fresh schema each test)
+    if pg:
+        from sqlalchemy import create_engine, text
+        with create_engine(pg).begin() as c:
+            c.execute(text("DROP SCHEMA public CASCADE"))
+            c.execute(text("CREATE SCHEMA public"))
+    monkeypatch.setenv("QUANT90_DB_URL", pg or f"sqlite:///{tmp_path}/e.sqlite")
     monkeypatch.setenv("QUANT90_JWT_SECRET", "x" * 40)
     deps.reset_factory()
     yield

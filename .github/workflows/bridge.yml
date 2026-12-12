@@ -8,12 +8,11 @@
 # occasionally more). A publication therefore releases at its scheduled time plus that lag. The website shows
 # "overdue" for this job when no heartbeat arrives for twice the interval.
 #
-# Needs repository secrets (never in code): BRIDGE_URL, BRIDGE_SECRET. Without them the job reports
+# Needs repository secrets (never in code): BRIDGE_URL, BRIDGE_SECRET, DATABASE_URL. Without them the job reports
 # "not configured" and does nothing. Optional: THE_ODDS_API_KEY.
 #
-# State: the engine database (hash-chained publications) is kept in the Actions cache. A cache can be evicted,
-# so the daily bridge-backup workflow stores a verified copy of the website ledger, and the website is a
-# second durable copy of publications and settlements. A durable database is the recommended next step.
+# State: the engine database (hash-chained publications, forecasts, experiments) lives in PostgreSQL (DATABASE_URL secret,
+# Neon free tier), not in the Actions cache. Secrets needed: BRIDGE_URL, BRIDGE_SECRET, DATABASE_URL.
 name: bridge
 on:
   schedule:
@@ -29,7 +28,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      QUANT90_DB_URL: sqlite:///data/engine.sqlite
+      QUANT90_DB_URL: ${{ secrets.DATABASE_URL }}
       BRIDGE_URL: ${{ secrets.BRIDGE_URL }}
       BRIDGE_SECRET: ${{ secrets.BRIDGE_SECRET }}
     steps:
@@ -38,13 +37,7 @@ jobs:
         with:
           python-version: "3.13"
           cache: pip
-      - run: pip install -e ".[collector]"
-      - name: Restore engine state
-        uses: actions/cache/restore@v4
-        with:
-          path: data/engine.sqlite
-          key: engine-${{ github.run_id }}
-          restore-keys: engine-
+      - run: pip install -e ".[collector,postgres]"
       - run: quant90 init-db
       - name: Sync with the website
         run: |
@@ -66,9 +59,3 @@ jobs:
       - name: Send operational snapshot
         if: always()
         run: quant90 bridge-health || true
-      - name: Save engine state
-        if: always()
-        uses: actions/cache/save@v4
-        with:
-          path: data/engine.sqlite
-          key: engine-${{ github.run_id }}

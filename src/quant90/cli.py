@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -281,6 +282,56 @@ def cmd_recovery_test(a) -> int:
     return 0 if r["ok"] else 1
 
 
+def cmd_db_migrate(a) -> int:
+    """Copy the whole engine database to another database (e.g. SQLite -> PostgreSQL) and verify counts and hash chains."""
+    from quant90.storage import portable as X
+    from quant90.storage.db import get_engine
+    dst_url = a.to or os.environ.get("DATABASE_URL", "")
+    if not dst_url:
+        print("target missing: pass --to or set DATABASE_URL", file=sys.stderr)
+        return 2
+    src, dst = get_engine(a.src), get_engine(dst_url)
+    try:
+        n = X.copy_db(src, dst)
+    except RuntimeError as e:
+        print(f"refused: {e}", file=sys.stderr)
+        return 1
+    v = X.verify_equal(src, dst)
+    print(json.dumps({"copied": n, "verify": v}, indent=2, default=str))
+    return 0 if v["counts_equal"] and all(c.get("ok") in (True, None) for c in v["chains_b"].values()) else 1
+
+
+def cmd_db_backup(a) -> int:
+    """Logical backup of the engine database, verified by restoring it into a scratch SQLite database."""
+    import tempfile
+    from quant90.storage import portable as X
+    from quant90.storage.db import get_engine
+    from datetime import datetime, timezone
+    key = os.environ.get("BACKUP_KEY", "")
+    if not key and not a.allow_plain:
+        print("refused: the engine database contains user accounts; set BACKUP_KEY (Fernet key) so the backup is encrypted", file=sys.stderr)
+        return 2
+    eng = get_engine()
+    blob = X.export_db(eng)
+    with tempfile.TemporaryDirectory() as td:
+        scratch = get_engine(f"sqlite:///{td}/restore.sqlite")
+        X.import_db(scratch, blob)
+        v = X.verify_equal(eng, scratch)
+    ok = v["counts_equal"] and all(c.get("ok") in (True, None) for c in v["chains_b"].values())
+    raw, suffix = blob, ".json.gz"
+    if key:
+        from cryptography.fernet import Fernet
+        raw, suffix = Fernet(key.encode()).encrypt(blob), ".json.gz.enc"
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    name = f"engine-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}{suffix}"
+    (out / name).write_bytes(raw)
+    note = {"file": name, "sha256": X.sha(raw), "encrypted": bool(key), "verified": ok, "restore_test": v}
+    (out / "last_engine_backup.json").write_text(json.dumps(note, indent=2, default=str))
+    print(json.dumps(note, indent=2, default=str))
+    return 0 if ok else 1
+
+
 def cmd_bridge_sync(a) -> int:
     from quant90.bridge.client import BridgeClient, BridgeError
     from quant90.bridge.sync import run_sync
@@ -332,6 +383,14 @@ def cmd_monitor(_a) -> int:
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="quant90", description=BANNER)
     sub = p.add_subparsers(dest="cmd", required=True)
+    dm = sub.add_parser("db-migrate", help="copy the engine database to another database and verify counts and hash chains")
+    dm.add_argument("--from", dest="src", default=None, help="source URL (default QUANT90_DB_URL)")
+    dm.add_argument("--to", default=None, help="target URL (default DATABASE_URL)")
+    dm.set_defaults(fn=cmd_db_migrate)
+    dbk = sub.add_parser("db-backup", help="verified logical backup of the engine database (encrypted when BACKUP_KEY is set)")
+    dbk.add_argument("--out", default="data/backups")
+    dbk.add_argument("--allow-plain", action="store_true", help="write an unencrypted backup (local use only)")
+    dbk.set_defaults(fn=cmd_db_backup)
     br = sub.add_parser("bridge-sync", help="push research, pull review decisions, release due publications, push settlements, report a heartbeat")
     br.add_argument("--interval", type=int, default=15, help="expected minutes between runs (used by the app to flag overdue jobs)")
     br.add_argument("--runner", default="local")

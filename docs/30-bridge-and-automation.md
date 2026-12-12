@@ -43,3 +43,11 @@ Latest file in branch `ledger-backups/files/` (decrypt with BACKUP_KEY if `.enc`
 
 ## Operating cost
 $0 (GitHub Actions on a private repo uses the free minutes: 15-min job ~ 2,900 runs/month, each short; monitor usage). Base44 plan costs are the founder's existing plan.
+
+## Phase 3 (2026-12-12): private deployment and durable database
+- Base44 app set to **private_with_login** (verified in the app record) and deployed from checkpoint 6b1d37cec28e42f9c52fa371. App URL: https://quant90-20e6ce25.base44.app . Bridge URL: https://quant90-20e6ce25.base44.app/api/public-routes/bridge . BRIDGE_SECRET set in the app (value supplied by the founder in chat: treat as exposed, rotate before real use).
+- Reachability from the agent session: **not tested**; the session's network policy denied the host. Environment `quant90-beta` created (personal, exact hosts incl. the app host); a new thread on it is needed.
+- Database: PostgreSQL via `DATABASE_URL` (Neon Free, limits checked 2026-12-12 on neon.com/docs/introduction/free-plan: 1 GB storage/project, 100 CU-hours/month, scale to zero after 5 min, 6 h history, 10 branches). A 15-minute job wakes the database each run; estimated ~70 CU-hours/month at 0.25 CU (tight) so the interval may need to become 30 minutes.
+- `quant90 db-migrate --to <url>` copies every table exactly, refuses a non-empty target, re-walks hash chains. `quant90 db-backup` writes a verified logical backup (encrypted; refuses without BACKUP_KEY).
+- Tested locally on SQLite and on a local PostgreSQL 16 server (not Neon): migration, append-only triggers, backup/restore, tamper detection, full bridge lifecycle (tests/test_portable_db.py, tests/test_bridge_e2e.py with Q90_TEST_PG).
+- Workflows no longer use the Actions cache for the database (collect.yml keeps the cache only for re-downloadable raw files).
